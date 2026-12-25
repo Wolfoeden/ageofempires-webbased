@@ -332,3 +332,79 @@ canvas{display:block;touch-action:none;cursor:crosshair}
 .deckItems .project{grid-column:span 1}
 .deckItems .localHint{overflow:auto;max-height:105px;font-size:clamp(.65rem,.86vw,.89rem)}
 @media(max-height:560px){.deckItems .localHint{max-height:60px}.zoom{grid-template-columns:repeat(2,1fr)}}
+
+/* Seats share a realm color. */
+[data-team="0"]{--army:#77b7ff}
+[data-team="1"]{--army:#ff766e}
+[data-team="2"]{--army:#a1db64}
+[data-team="3"]{--army:#ffca53}
+.team[data-team] svg{color:var(--army)}
+.peoples .romArt,.portrait.romArt{background-image:url(/roma.webp);background-size:300% 200%}
+.peoples button{min-width:0;overflow-wrap:anywhere}
+.fields.matchType{margin:0 0 12px;grid-template-columns:1fr 1.65fr}
+.seats{display:flex;flex-wrap:wrap;justify-content:center;gap:5px;width:100%}
+.seats>*{background:#1d1915e6;color:#ffefcf;flex:1 0 auto;padding:6px 9px;border-left:4px solid var(--army);font:500 14px/1.35 system-ui}
+.seats button{flex:1 0 40%;min-height:44px}
+.seats [aria-pressed=true]{background:#30271b;outline:1px solid var(--army);color:var(--army)}
+.allocation{margin:6px 0 12px;font-size:.88rem;text-align:center}
+.shapes,.groups,.maneuver{display:flex;justify-content:center;align-items:stretch;gap:4px}
+.shapes button,.tactical button,.battleTools button{pointer-events:auto;background:#111713da;color:#fff4dc;border:1px solid #fff4bf3d;display:flex;align-items:center;justify-content:center;gap:4px;flex:1;min-width:0}
+.shapes button{flex-direction:column;font:600 12px/1.1 system-ui;padding:6px 2px}
+.shapes button svg{width:26px;height:20px}
+.field .shapes{position:absolute;bottom:9px;width:min(385px,92%);left:50%;transform:translateX(-50%)}
+.field .shapes button{background:var(--iron);border-color:#966d36}
+.field .shapes button[aria-pressed=true]{color:#ffdc91;border:1px solid #ffdc91}
+.battleView{position:absolute;inset:0;background:#705436;isolation:isolate;color:#fffdf1;--accent:#92ecd7;font-family:ui-monospace,Menlo,Consolas,monospace}
+.battleView [hidden]{display:none}
+.battleView [data-team="0"]{--army:#76e6d3}
+.recon,.tactical{position:absolute;pointer-events:none;left:0;right:0;text-shadow:0 1px 5px #000b}
+.recon{top:0;padding:max(8px,env(safe-area-inset-top)) 4% 5vh;background:linear-gradient(#0b100ff5,#14180fd9 50%,transparent)}
+.battleTools{display:flex;align-items:center;justify-content:flex-end;gap:5px;margin:0 auto 6px;max-width:1070px}
+.battleTools span{margin-right:auto;letter-spacing:.14em;font-size:12px;text-transform:uppercase}
+.battleTools button{min-width:36px;flex:none;height:36px;color:#fffbef;background:transparent;border-color:transparent;font-size:14px}
+.battleTools button:hover{background:#fefaf329}
+.forces{display:flex;gap:5%;max-width:1070px;margin:auto}
+.forces>div{flex:1;min-width:0;text-transform:uppercase;font:600 14px/1 ui-monospace,monospace;letter-spacing:.09em;border-left:3px solid var(--army);padding-left:12px}
+.forces strong{display:block;font:600 clamp(28px,2.7vw,46px)/1.1 system-ui;letter-spacing:-.035em;font-variant-numeric:tabular-nums;margin:3px 0}
+.forces small{font-size:11px;letter-spacing:.025em;white-space:nowrap;color:#fff7e2}
+.forces i{display:block;height:3px;background:#ffffff30;margin:9px 0 0}
+.forces i span{display:block;background:var(--army);height:100%;transition:width .25s}
+.tactical{bottom:0;padding:52px 10px max(14px,env(safe-area-inset-bottom));display:grid;grid-template-columns:minmax(0,350px) minmax(0,395px) minmax(0,190px);gap:8px;justify-content:center;background:linear-gradient(transparent,#10140ad9 54%,#0b100fff)}
+.battleInfo{grid-column:1/-1;width:100%;color:#fff3d4;text-align:center;font-size:13px;font-weight:bold}
+.tactical button{font:500 13px/1.1 system-ui;min-height:42px}
+.tactical .shapes button[aria-pressed=true]{color:var(--accent);border-color:var(--accent);background:#173830ed}
+.tactical .maneuver button:last-child{background:var(--accent);color:#152620;font-weight:bold;border:0}
+.battleView~.toast{top:29%;font:13px ui-monospace,monospace;background:#0e1615ee;color:var(--accent,#acead4);box-shadow:none;border:1px solid #94f5dc8c}
+@media(max-width:920px) and (orientation:portrait){
+  .tactical{grid-template-columns:minmax(0,440px);gap:5px}
+  .tactical .groups button,.tactical .maneuver button{min-height:39px}
+  .battleTools{gap:0}.battleTools span{font-size:10px;letter-spacing:.03em}
+  .battleTools button{min-width:32px}
+  .forces{gap:14px}.forces>div{padding-left:7px;letter-spacing:0;font-size:12px}
+  .forces small{font-size:clamp(9px,2.55vw,11px);letter-spacing:0}
+  .forces.teams3,.forces.teams4{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+  .teams3 strong,.teams4 strong{font-size:20px;display:inline-block;margin:2px 6px 2px 0}
+  .teams3 small,.teams4 small{display:block}
+  .teams3 i,.teams4 i{margin-top:4px}
+}
+@media(max-width:720px){
+  .fields.matchType{grid-template-columns:1fr}
+  .peoples button{flex-direction:column;text-align:center;font-size:.85rem}
+  .inset .peoples button{padding:10px 6px}
+  .field .shapes{gap:2px;bottom:3px;width:min(350px,96%)}
+  .field .shapes button{padding:4px 2px;font-size:11px}
+  .field .shapes button svg{height:15px}
+  .setup .seats>*{font-size:12px;padding:4px 6px}
+}
+@media(max-height:600px) and (orientation:landscape){
+ .recon{padding:5px 2% 26px}
+ .battleTools{position:absolute;top:3px;left:0;right:0;margin:0 auto;justify-content:center;gap:0}
+ .battleTools span{display:none}.battleTools button{height:30px;min-width:30px}
+ .forces{gap:3%}.forces>div{font-size:10px;padding-left:7px;letter-spacing:0}
+ .forces strong{font-size:18px;margin:0 4px 0 0}.forces small{font-size:9px}.forces i{margin-top:3px}
+ .teams2{gap:38%}.teams3,.teams4{margin-top:28px}
+ .tactical{padding:22px 4px 4px;gap:3px;grid-template-columns:36fr 42fr 22fr}
+ .tactical button{font-size:clamp(9px,1.35vw,12px);min-height:34px}.battleInfo{font-size:10px}
+ .shapes,.groups,.maneuver{gap:2px}.shapes button{padding:3px 1px}.shapes button svg{height:15px}
+ .maneuver svg{display:none}
+}

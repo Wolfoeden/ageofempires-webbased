@@ -3,7 +3,7 @@ import {useEffect,useRef,useState,type ReactNode} from 'react';
 import {Swords,Volume2,VolumeX,Maximize,Minimize,ShieldHalf,Copy,Check,BookOpen,X,Play,House,Link2,RotateCcw,Hourglass,LoaderCircle} from 'lucide-react';
 import {Duel,RoomError,server,initial,type Snap,type Session} from '@/game/client';
 import {list,persist,type Saved} from '@/game/saves';
-import {defaults,settings,empty,mine,nations,maps,eras,type Options} from '@/game/core';
+import {seats,colors,allied,defaults,settings,empty,mine,nations,maps,eras,type Options} from '@/game/core';
 import {Arena,Help,Setup,Summary} from './panels';
 
 function Crest(){
@@ -49,11 +49,11 @@ function blip(kind:string){
 const errText=(e:unknown)=>e instanceof RoomError?e.message:'Spielserver gerade nicht erreichbar. Bitte versuche es erneut.';
 function readKey(room:string){try{return sessionStorage.getItem('ff:'+room)}catch{return null}}
 function saveKey({room,key}:Session){try{sessionStorage.setItem('ff:'+room,key)}catch{}}
-function remember({room,key}:Session,side:number){
-  try{localStorage.setItem('ff:realm:'+room+':'+side,JSON.stringify({room,key,side,at:Date.now()}))}catch{}
+function remember({room,key}:Session,side:number,slot=side){
+  try{localStorage.setItem('ff:realm:'+room+':'+slot,JSON.stringify({room,key,side,slot,at:Date.now()}))}catch{}
 }
 function knownRooms(){
-  try{return Object.keys(localStorage).filter(k=>k.startsWith('ff:realm:')).map(k=>JSON.parse(localStorage.getItem(k)!)).sort((a,b)=>b.at-a.at) as (Session&{at:number,side:number})[]}catch{return []}
+  try{return Object.keys(localStorage).filter(k=>k.startsWith('ff:realm:')).map(k=>JSON.parse(localStorage.getItem(k)!)).sort((a,b)=>b.at-a.at) as (Session&{at:number,side:number,slot?:number})[]}catch{return []}
 }
 export default function Game(){
   const [saves,setSaves]=useState<Saved[]>([]),[rooms,setRooms]=useState<ReturnType<typeof knownRooms>>([]);
@@ -63,18 +63,21 @@ export default function Game(){
   const [hud,setHud]=useState(initial),[canFull,setCanFull]=useState(false);
   const [opt,setOpt]=useState<Options>(defaults),[net,setNet]=useState(false),[preview,setPreview]=useState<Options|null>(null);
   const mini=useRef<HTMLCanvasElement>(null);
-  function setup(online:boolean){blip('tap');setNet(online);setError('');setLayer('setup')}
+  const [lobby,setLobby]=useState<Snap|null>(null),[slot,setSlot]=useState(1);
+  const plan=preview?seats(preview):[],shared=plan.findIndex((v,i)=>v===plan[slot]&&lobby?.taken?.[i]);
+  function setup(online:boolean,battle=false){
+    setOpt(o=>settings({...o,layout:online?o.layout||'duel':'duel',mode:battle?'battle':!online&&o.mode==='battle'?'realm':o.mode,size:!battle&&o.mode==='battle'?8:o.size}));blip('tap');setNet(online);setError('');setLayer('setup')}
   function launch(){try{localStorage.setItem('ff:setup4',JSON.stringify(opt))}catch{}if(net)create();else local()}
   const game=useRef<Duel|null>(null),canvas=useRef<HTMLCanvasElement>(null),input=useRef<HTMLInputElement>(null),notice=useRef(0);
   const side=match?.snap?.side??0;
   function notify(s:string){clearTimeout(notice.current);setHint(s);notice.current=window.setTimeout(()=>setHint(''),2600)}
   function reset(){
-    game.current?.stop();setMatch(null);setHint('');setLayer(null);setError('');setBusy(false);setSession(null);setCopied(false);setView('menu');
+    setLobby(null);setPreview(null);setSlot(1);game.current?.stop();setMatch(null);setHint('');setLayer(null);setError('');setBusy(false);setSession(null);setCopied(false);setView('menu');
     history.replaceState(null,'',location.pathname);
   }
   function fail(s:string){setError(s);setLayer(null);setView('error');setMatch(null);setBusy(false)}
   function play(user:Session|null,snap:Snap|null,saved?:Saved){
-    if(user&&snap?.g&&!snap.g.opt.minutes)remember(user,snap.side);
+    if(user&&snap?.g&&!snap.g.opt.minutes)remember(user,snap.side,snap.slot);
     const initialState=saved?.state||snap?.g||empty(opt,Math.floor(Math.random()*4294967296));
     setHint('');setHud({...initial,wait:2});setLayer(null);setMatch({id:saved?.id||newID(),user,snap,view:saved?.view,initial:initialState});setView('play');setBusy(false);setError('');setCopied(false);
   }
@@ -82,9 +85,9 @@ export default function Game(){
   async function connect(u:Session,act:'create'|'join'|'sync'){
     setBusy(true);setError('');setCopied(false);
     try{
-      const data=await server(u,act,act==='create'?{opt}:act==='join'?{civ:opt.civ}:{});
+      const data=await server(u,act,act==='create'?{opt}:act==='join'?{civ:opt.civ,slot}:{});
       saveKey(u);history.replaceState(null,'',address(u.room));setSession(u);
-      if(data.waiting){setPreview(data.opt||opt);setLayer(null);setView('waiting');setBusy(false)}
+      if(data.waiting){setLobby(data);setPreview(data.opt||opt);setLayer(null);setView('waiting');setBusy(false)}
       else if(data.g)play(u,data);
       else fail('Dieser Raum ist nicht mehr verfügbar.');
     }catch(e){if(act==='sync')fail(errText(e));else{setBusy(false);setError(errText(e))}}
@@ -97,7 +100,7 @@ export default function Game(){
     if(r){
       const key=readKey(r),u={room:r,key:key||newID()};setSession(u);setView('join');
       if(key)void connect(u,'sync');
-      else void server(u,'peek').then(data=>{if(data.opt)setPreview(data.opt);if(data.full)setError('Beide Plätze sind belegt.')}).catch(e=>setError(errText(e)));
+
     }
     const change=()=>setFull(!!document.fullscreenElement);
     setCanFull(document.fullscreenEnabled);document.addEventListener('fullscreenchange',change);
@@ -107,6 +110,21 @@ export default function Game(){
     return ()=>{document.removeEventListener('fullscreenchange',change);window.removeEventListener('hashchange',hash)}
   },[]);
   useEffect(()=>{
+    if(view!=='join'||!session||busy)return;
+    let done=false,timer=0;
+    async function peek(){
+      try{
+        const data=await server(session!,'peek');
+        if(done)return;
+        setLobby(data);if(data.opt)setPreview(data.opt);
+        setSlot(n=>data.taken?.[n]===false?n:Math.max(1,data.taken?.indexOf(false)??1));
+        if(data.full)setError('Alle Plätze sind belegt.');
+      }catch(e){if(!done)setError(errText(e))}
+      if(!done)timer=window.setTimeout(peek,1750);
+    }
+    void peek();return ()=>{done=true;clearTimeout(timer)}
+  },[view,session,busy]);
+  useEffect(()=>{
     if(view!=='waiting'||!session)return;
     let done=false,timer=0;
     async function loop(){
@@ -115,6 +133,7 @@ export default function Game(){
         if(done)return;
         setError('');
         if(data.g){play(session,data);return}
+        setLobby(data);
       }catch(e){
         if(done)return;
         if(e instanceof RoomError){fail(e.message);return}
@@ -214,7 +233,7 @@ export default function Game(){
     try{setSaves(await list())}catch{setError('Der lokale Speicher ist nicht verfügbar.')}
   }
   function leave(){
-    if(match?.user&&hud.winner===null){game.current?.dispatch({op:'giveup'});setLayer(null)}
+    if(match?.user&&hud.winner===null&&!game.current?.g.p[side].out){game.current?.dispatch({op:'giveup'});setLayer(null)}
     else reset()
   }
   const controls=<div className="controls">
@@ -230,10 +249,11 @@ export default function Game(){
       <section className={'mainMenu '+(view==='menu'?'':'sub')}>
         <div className="brand"><Crest/><h1>Falkenfurt</h1></div>
         {view==='menu'?<>
-          <div className="meta"><span>1 gegen 1</span><i/><span>Echtzeit</span><i/><span>Mittelalter</span></div>
+          <div className="meta"><span>1–4 Spieler</span><i/><span>Echtzeit</span><i/><span>Mittelalter</span></div>
           <div className="actions">
-            <Plate primary onClick={()=>setup(true)} disabled={busy}>{busy?<LoaderCircle className="spin"/>:<Swords/>}{busy?'Erstelle Duell …':'Duell erstellen'}</Plate>
+            <Plate primary onClick={()=>setup(true)} disabled={busy}>{busy?<LoaderCircle className="spin"/>:<Swords/>}{busy?'Verbinde …':'Online spielen'}</Plate>
             <Plate onClick={()=>setup(false)} disabled={busy}><ShieldHalf/>Gegen KI spielen</Plate>
+            <Plate onClick={()=>setup(false,true)}><Swords/>Feldschlacht</Plate>
             <Plate onClick={library}><Hourglass/>Welten fortsetzen</Plate>
             <button className="plain" onClick={()=>setLayer('rules')}><BookOpen/>Spielanleitung</button>
           </div>
@@ -241,28 +261,31 @@ export default function Game(){
           <h2>Meine Welten</h2>
           <div className="savedWorlds">
             {saves.filter(v=>v.state.winner===null).map(v=><button key={v.id} onClick={()=>{setOpt(v.state.opt);play(null,null,v)}}>
-              <b>{maps[v.state.opt.map]} · {nations[v.state.p[0].civ]} · {eras[v.state.p[0].age]}</b>
+              <b>{v.state.opt.mode==='battle'?'Feldschlacht':maps[v.state.opt.map]} · {nations[v.state.p[0].civ]} · {eras[v.state.p[0].age]}</b>
               <small>Solo · {Math.floor(v.state.t/600)} Min. · {new Date(v.at).toLocaleString('de-DE')}</small>
             </button>)}
-            {rooms.map(r=><button key={r.room+r.side} disabled={busy} onClick={()=>void connect({room:r.room,key:r.key},'sync')}>
-              <b>Online · {r.side?'Rot':'Blau'} · {r.room.slice(0,6)}</b><small>{new Date(r.at).toLocaleString('de-DE')}</small>
+            {rooms.map(r=><button key={r.room+(r.slot??r.side)} disabled={busy} onClick={()=>void connect({room:r.room,key:r.key},'sync')}>
+              <b>Online · {colors[r.side]} · Platz {(r.slot??r.side)+1} · {r.room.slice(0,6)}</b><small>{new Date(r.at).toLocaleString('de-DE')}</small>
             </button>)}
             {!saves.length&&!rooms.length&&<p>Noch keine Welten in diesem Browser.</p>}
           </div>
           <p>Solo-Spielstände und deine Online-Zugänge bleiben in diesem Browser.</p>
           <button className="plain" onClick={reset}>Hauptmenü</button>
         </div>:view==='waiting'&&session?<div className="inset">
-          <h2>Dein Duell ist bereit</h2>{preview&&<Summary o={preview}/>}<p>Schick den Link an deinen Mitspieler. Sobald er beitritt, startet der Countdown.</p>
+          <h2>Versammlung der Reiche</h2>{preview&&<Summary o={preview}/>}
+          <div className="seats">{plan.map((side,i)=><span key={i} data-team={side}>{colors[side]} · {i===lobby?.slot?'Du':lobby?.taken?.[i]?'Bereit':'Frei'}</span>)}</div>
+          <p>Teile den Link. Sobald alle Plätze besetzt sind, startet die Partie.</p>
           <div className="link"><Link2/><input aria-label="Einladungslink" ref={input} value={address(session.room)} readOnly onClick={e=>e.currentTarget.select()}/></div>
           <Plate primary onClick={copy}>{copied?<Check/>:<Copy/>}{copied?'Link kopiert':'Link kopieren'}</Plate>
-          <p className="waiting"><Hourglass/>Warte auf Gegner …</p>
+          <p className="waiting"><Hourglass/>{lobby?.taken?.filter(Boolean).length} von {plan.length} bereit</p>
           <a className="testLink" href={address(session.room)} target="_blank" rel="noopener noreferrer">Im zweiten Tab selbst testen</a>
-          <button className="plain" onClick={async()=>{setBusy(true);try{const data=await server(session,'cancel');if(data.closed)reset();else if(data.g)play(session,data)}catch(e){fail(errText(e))}}} disabled={busy}>Raum schließen</button>
+          <button className="plain" onClick={async()=>{setBusy(true);try{const data=await server(session,'cancel');if(data.closed){try{sessionStorage.removeItem('ff:'+session.room)}catch{}reset()}else if(data.g)play(session,data)}catch(e){fail(errText(e))}}} disabled={busy}>{lobby?.slot===0?'Raum schließen':'Platz freigeben'}</button>
         </div>:view==='join'&&session?<div className="inset">
-          <h2>Du wurdest herausgefordert</h2>{preview&&<Summary o={preview}/>}<p>Du führst die rote Burg. Das Duell startet, sobald du beitrittst.</p>
-          {rooms.filter(r=>r.room===session.room).map(r=><Plate key={r.side} onClick={()=>void connect({room:r.room,key:r.key},'sync')}>Als {r.side?'Rot':'Blau'} fortsetzen</Plate>)}
-          <div className="peoples">{(['goten','perser'] as const).map(civ=><button key={civ} className={opt.civ===civ?'picked':''} onClick={()=>setOpt({...opt,civ})}>{nations[civ]}</button>)}</div>
-          <Plate primary onClick={()=>{blip('buy');void connect(session,'join')}} disabled={busy}><Swords/>{busy?'Verbinde …':'Duell beitreten'}</Plate>
+          <h2>Wähle deinen Platz</h2>{preview&&<Summary o={preview}/>}
+          <div className="seats">{plan.map((side,i)=><button key={i} disabled={busy||lobby?.taken?.[i]} data-team={side} aria-pressed={i===slot&&!lobby?.taken?.[i]} onClick={()=>{setSlot(i);setError('')}}>{colors[side]} · {i+1} {lobby?.taken?.[i]?'✓':''}</button>)}</div>
+          {rooms.filter(r=>r.room===session.room).map(r=><Plate key={r.slot??r.side} onClick={()=>void connect({room:r.room,key:r.key},'sync')}>Als {colors[r.side]} · Platz {(r.slot??r.side)+1} fortsetzen</Plate>)}
+          {shared>=0&&lobby?.civs?<p>Ihr teilt euch das Reich der {nations[lobby.civs[plan[slot]]]} und steuert dieselben Einheiten.</p>:<div className="peoples">{(['goten','perser','rom'] as const).map(civ=><button key={civ} className={opt.civ===civ?'picked':''} onClick={()=>setOpt({...opt,civ})}>{nations[civ]}</button>)}</div>}
+          <Plate primary onClick={()=>{blip('buy');void connect(session,'join')}} disabled={busy||!lobby||!!lobby.taken?.[slot]}><Swords/>{busy?'Verbinde …':'Partie beitreten'}</Plate>
           <button className="plain" onClick={reset} disabled={busy}>Zum Hauptmenü</button>
         </div>:<div className="inset"><h2>Raum nicht verfügbar</h2><p>{error}</p><Plate onClick={reset}><House/>Hauptmenü</Plate></div>}
         {error&&view!=='error'&&layer!=='setup'&&<p role="alert" className="error">{error}</p>}
@@ -276,7 +299,7 @@ export default function Game(){
       <section className={'popup '+(layer==='rules'?'wide':'')} role="dialog" aria-modal="true">
         {layer&&<button aria-label="Schließen" className="circle closer" onClick={()=>setLayer(null)}><X/></button>}
         {layer==='rules'?<>
-          <h2>Spielanleitung</h2>{online&&<p>Das Duell läuft währenddessen weiter.</p>}<Help/>
+          <h2>Spielanleitung</h2>{online&&<p>Die Partie läuft währenddessen weiter.</p>}<Help/>
           <Plate primary onClick={()=>setLayer(null)}><Check/>Verstanden</Plate>
         </>:layer==='pause'?<>
           <h2>Pause</h2><Plate primary onClick={()=>setLayer(null)}><Play/>Weiterspielen</Plate>
@@ -284,14 +307,15 @@ export default function Game(){
           <p>Automatische Sicherung alle 12 Sekunden in diesem Browser.</p>
         </>:layer==='leave'?<>
           <h2>Welt verlassen?</h2>
-          <p>{online?match?.initial.opt.minutes?'Wenn du aufgibst, gewinnt dein Gegner.':'Ohne Zeitlimit pausiert die Welt bei Abwesenheit. Kehre über „Welten fortsetzen“ zurück.':'Du kannst im selben Browser weiterspielen.'}</p>
+          {online&&d&&seats(d.g.opt).filter(v=>v===side).length>1&&<p>„Aufgeben“ beendet die Partie für dein ganzes Reich. Wenn du allein gehst, bleibt dein Mitspieler am Zug. Schließe dafür den Tab.</p>}
+          <p>{online?match?.initial.opt.minutes?'Bei Aufgabe scheidet dein ganzes Reich aus.':'Ohne Zeitlimit pausiert die Welt bei Abwesenheit. Kehre über „Welten fortsetzen“ zurück.':'Du kannst im selben Browser weiterspielen.'}</p>
           <Plate primary onClick={()=>setLayer(null)}><Play/>Weiterspielen</Plate>
           {(!online||!match?.initial.opt.minutes)&&<Plate disabled={busy} onClick={saveExit}><House/>Speichern &amp; verlassen</Plate>}
-          <button className="plain" onClick={leave}>{online?'Endgültig aufgeben':'Ohne letzte Änderungen verlassen'}</button>
+          <button className="plain" onClick={leave}>{online?d?.g.p[side].out?'Hauptmenü':'Endgültig aufgeben':'Ohne letzte Änderungen verlassen'}</button>
         </>:<>
-          <Crest/><h2>{hud.winner===2?'Unentschieden':hud.winner===side?'Sieg!':'Niederlage'}</h2>
+          <Crest/><h2>{hud.winner===d?.g.p.length?'Unentschieden':d&&hud.winner!==null&&allied(d.g,hud.winner,side)?'Sieg!':'Niederlage'}</h2>
           <p>{d?.g.reason} · {d?.g.p[side].kills} Gegner besiegt</p>
-          <p>Blau {d?.g.p[0].hp} · Rot {d?.g.p[1].hp} Lebenspunkte</p>
+          {d?.g.opt.mode!=='battle'&&<p>{d?.g.p.map((p,i)=>colors[i]+' '+p.hp).join(' · ')} Lebenspunkte</p>}
           <Plate primary onClick={online?reset:local}>{online?<House/>:<RotateCcw/>}{online?'Hauptmenü':'Noch einmal'}</Plate>
           {!online&&<button className="plain" onClick={reset}>Hauptmenü</button>}
         </>}

@@ -1,8 +1,8 @@
-import {barrierKind,canTrain,height,ground,project,high,snap,needs,producer,solid,terrainNames,empty,advance,tick,order,bot,troops,keep,dist,fit,building,labels,blocked,resources,mine,other,peace,eras,place,type Building,type Side,type State,type Point,type Order,type Options,type Item,type Entity} from './core';
+import {type Civ,type Formation,formationLabel,allied,realms,centerOf,military,rival,barrierKind,canTrain,height,ground,project,high,snap,needs,producer,solid,terrainNames,empty,advance,tick,order,bot,troops,keep,dist,fit,building,labels,blocked,resources,mine,other,peace,eras,place,type Building,type Side,type State,type Point,type Order,type Options,type Item,type Entity} from './core';
 import {draw,visible,minimap,type Scene,type Art,type Cam} from './paint';
 
 export type Session={room:string,key:string};
-export type Snap={waitingPeer?:boolean,opt?:Options,full?:boolean,g?:State,side:Side,revision:number,clock:number,seq:number,note?:string,waiting?:boolean,closed?:boolean};
+export type Snap={slot?:number,taken?:boolean[],civs?:Civ[],waitingPeer?:boolean,opt?:Options,full?:boolean,g?:State,side:Side,revision:number,clock:number,seq:number,note?:string,waiting?:boolean,closed?:boolean};
 export class RoomError extends Error {}
 export async function server(user:Session,act:string,params:object={}):Promise<Snap>{
   const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),8500);
@@ -21,16 +21,16 @@ export const initial:Hud={chosen:0,army:3,build:null,winner:null,wait:0,online:t
 export class Duel{
   waitingPeer=false;g:State;side:Side;user:Session|null;live=true;paused=false;online=true;clock=0;stamp=performance.now();rev=-1;sequence=0;
   pending:{seq:number,cmd:Order}[]=[];running=false;timer=0;last=0;
-  ui:Scene={chosen:[],drag:null,mark:null,build:null,rally:false,hover:null,focus:0};positions=new Map<number,Point>();
+  ui:Scene={formation:"block",chosen:[],drag:null,mark:null,build:null,rally:false,hover:null,focus:0};positions=new Map<number,Point>();
   push:(h:Hud)=>void;hint:(s:string)=>void;fail:(s:string)=>void;sound:(type:string)=>void;
   cam:Cam={x:0,y:0,w:0,h:0,scale:0};el!:HTMLCanvasElement;map!:HTMLCanvasElement;
   edge=true;pointer:Point|null=null;menu=false;screenEdge:Point|null=null;
   resetPan(){this.screenEdge=null;this.keys.clear();this.pointer=null;this.ui.hover=null;this.ui.drag=null}
   keys=new Set<string>();groups:Record<string,number[]>={};lastFrame=0;
-  art:Art={ground:new Image(),houses:new Image(),nodes:new Image(),rocks:new Image(),shops:new Image(),castle:new Image(),civ:new Image(),men:new Image()};
+  art:Art={rome:new Image(),ground:new Image(),houses:new Image(),nodes:new Image(),rocks:new Image(),shops:new Image(),castle:new Image(),civ:new Image(),men:new Image()};
   age=1;alarm=0;hp=2100;prevChoice=0;
   constructor(opt:Options,user:Session|null,snap:Snap|null,push:Duel['push'],hint:Duel['hint'],fail:Duel['fail'],sound:Duel['sound']){
-    this.g=snap?.g||empty(opt,Math.floor(Math.random()*4294967296));this.art.civ.src='/reiche.webp';this.art.men.src='/gefolge.webp';this.art.rocks.src='/gebirge.webp';this.art.shops.src='/werkstatt.webp';this.art.castle.src='/burgen.webp';this.art.ground.src="/"+this.g.opt.map+".webp";this.art.houses.src="/siedlung.webp";this.art.nodes.src="/lager.webp";this.user=user;this.side=snap?.side||0;
+    this.g=snap?.g||empty(opt,Math.floor(Math.random()*4294967296));this.art.rome.src='/roma.webp';this.art.civ.src='/reiche.webp';this.art.men.src='/gefolge.webp';this.art.rocks.src='/gebirge.webp';this.art.shops.src='/werkstatt.webp';this.art.castle.src='/burgen.webp';this.art.ground.src="/"+this.g.opt.map+".webp";this.art.houses.src="/siedlung.webp";this.art.nodes.src="/lager.webp";this.user=user;this.side=snap?.side||0;
     this.waitingPeer=!!snap?.waitingPeer;this.clock=snap?.clock??-20;this.rev=snap?.revision??-1;this.sequence=snap?.seq||0;
     this.push=push;this.hint=hint;this.fail=fail;this.sound=sound;
     if(user)this.schedule(300);
@@ -79,7 +79,7 @@ export class Duel{
     c.x=c.w>g.w?(g.w-c.w)/2:fit(p.x-c.w/2,0,g.w-c.w);
     c.y=c.h>g.h?(g.h-c.h)/2:fit(p.y-c.h/2,0,g.h-c.h);
   }
-  home(){this.center(keep(this.g,this.side))}
+  home(){this.center(this.g.opt.mode==='battle'?{x:this.g.w/2,y:this.g.h/2}:keep(this.g,this.side))}
   zoom(factor:number,fx=.5,fy=.5){
     const c=this.cam,g=this.g,el=this.el;
     const cx=c.x+c.w*fx,cy=c.y+c.h*fy;
@@ -96,8 +96,8 @@ export class Duel{
     if(!el.clientWidth||!el.clientHeight)return;
     if(!cam.scale||el.width!==Math.round(el.clientWidth*ratio)||el.height!==Math.round(el.clientHeight*ratio)){
       el.width=Math.round(el.clientWidth*ratio);el.height=Math.round(el.clientHeight*ratio);
-      const fresh=!cam.scale;
-      if(fresh)cam.scale=fit(Math.min(el.clientWidth/1260,el.clientHeight/805),.57,1.3);
+      const fresh=!cam.scale||g.opt.mode==='battle';
+      if(fresh)cam.scale=g.opt.mode==='battle'?Math.min(el.clientWidth/(g.p.length>2?1950:1320),el.clientHeight/(g.p.length>2?2070:1680)):fit(Math.min(el.clientWidth/1260,el.clientHeight/805),.57,1.3);
       this.zoom(1);if(fresh)this.home();
     }
     const step=Math.min(60,now-this.lastFrame)*.78/cam.scale;this.lastFrame=now;
@@ -116,13 +116,13 @@ export class Duel{
     const z=cam.scale*ratio;
     c.resetTransform();c.clearRect(0,0,el.width,el.height);
     c.setTransform(z,0,0,z,-z*cam.x,-z*cam.y);
-    c.save();c.beginPath();c.rect(0,0,g.w,g.h);c.clip();
+    c.save();if(g.opt.mode!=='battle'){c.beginPath();c.rect(0,0,g.w,g.h);c.clip()}
     draw(c,g,this.side,this.ui,t-n,now,this.positions,cam,this.art);c.restore();
-    if(now-this.last>125){this.last=now;this.notify();minimap(this.map.getContext('2d')!,g,this.side,cam,this.art)}
+    if(now-this.last>125){this.last=now;this.notify();if(g.opt.mode!=='battle')minimap(this.map.getContext('2d')!,g,this.side,cam,this.art)}
   }
   dispatch(cmd:Order):boolean{
     if(!this.live||this.paused||this.g.winner!==null||this.moment()<0)return false;
-    if(this.waitingPeer&&cmd.op!=='giveup'){this.hint('Die Welt pausiert, bis beide da sind.');return false}
+    if(this.waitingPeer&&cmd.op!=='giveup'){this.hint('Die Welt pausiert, bis alle Reiche besetzt sind.');return false}
     if(this.user&&(!this.online||this.pending.length>=14)){this.hint('Bitte kurz auf den Server warten.');return false}
     const msg=order(this.g,this.side,cmd);
     if(msg){this.hint(msg);this.sound('bad');return false}
@@ -144,14 +144,14 @@ export class Duel{
   }
   productionBase(){
     const a=this.g.units.find(u=>u.id===this.ui.focus&&u.side===this.side);
-    return a&&['barracks','works','stable','range','town','fort'].includes(a.kind)?a.id:0;
+    return a&&['barracks','works','stable','range','town','fort','church'].includes(a.kind)?a.id:0;
   }
   setRally(at:Point|null){
     const base=this.productionBase(),u=this.g.units.find(u=>u.id===base);
     if(this.dispatch({op:'rally',at,base}))this.hint((u?labels[u.kind]:'Burg')+(at?' · Sammelpunkt gesetzt.':' · Sammelpunkt entfernt.'));
     this.ui.rally=false;this.notify();
   }
-  selectCastle(){this.clear();this.ui.focus=-1;this.sound('tap');this.notify()}
+  selectCastle(){if(this.g.opt.mode==="battle")return;this.clear();this.ui.focus=-1;this.sound('tap');this.notify()}
   choose(list:Entity[]){
     this.ui.build=null;this.ui.anchor=null;this.ui.rally=false;this.ui.focus=0;this.ui.chosen=list.map(v=>v.id);
     if(list.length)this.sound('tap');this.notify();
@@ -159,6 +159,14 @@ export class Duel{
   chooseAll(){
     this.choose(troops(this.g,this.side));
     if(!this.ui.chosen.length)this.hint('Bilde zuerst Soldaten aus.');
+  }
+  wing(group:number){
+    this.choose(troops(this.g,this.side).filter(v=>group===2?!!v.wing:v.wing===group));
+  }
+  form(kind:Formation){
+    if(!this.ui.chosen.length)this.chooseAll();
+    this.ui.formation=kind;this.notify();
+    this.hint(formationLabel[kind]+' · '+(kind==='pincer'?'Gegner antippen oder Angriff wählen':'Ziel auf der Karte wählen'));
   }
   nextTown(){
     const centers=mine(this.g,this.side).filter(v=>v.kind==='town');
@@ -184,12 +192,17 @@ export class Duel{
   send(p:Point,attack:boolean,focus?:number){
     if(!this.ui.chosen.length)this.chooseAll();
     if(!this.ui.chosen.length)return;
-    if(this.dispatch({op:'send',ids:[...this.ui.chosen],x:p.x,y:p.y,attack,focus}))this.mark(p);
+    if(this.dispatch({op:'send',ids:[...this.ui.chosen],x:p.x,y:p.y,attack,focus,formation:this.ui.formation}))this.mark(p);
   }
   attack(){
     const list=troops(this.g,this.side).filter(u=>this.ui.chosen.includes(u.id));
     if(list.length)this.choose(list);else this.chooseAll();
-    if(this.ui.chosen.length)this.send(keep(this.g,other(this.side)),true);
+    if(!this.ui.chosen.length)return;
+    const g=this.g,s=this.side,from=centerOf(list.length?list:troops(g,s));
+    if(g.opt.mode==='battle'){
+      const goals=realms(g).filter(t=>!allied(g,s,t)&&!g.p[t].out).map(t=>centerOf(troops(g,t)));
+      const closest=goals.sort((a,b)=>dist(from,a)-dist(from,b))[0];if(closest)this.send(closest,true);
+    }else this.send(keep(g,rival(g,s,from)),true);
     if(peace(this.g))this.hint('Marschbefehl erteilt. Bis zum Ende der Friedenszeit ruhen die Waffen.');
   }
   clear(){this.choose([])}
@@ -200,11 +213,11 @@ export class Duel{
       const kind=this.ui.build;
       if(kind==='wall'){
         if(!this.ui.anchor){
-          const msg=place(g,kind,p);if(msg){this.hint(msg);return}
+          const msg=place(g,kind,p);if(msg&&!mine(g,s).some(v=>barrierKind(v.kind)&&dist(v,snap(p))<21)){this.hint(msg);return}
           this.ui.anchor=snap(p);this.hint('Wähle das Mauerende.');this.notify();return;
         }
         if(this.dispatch({op:'wall',a:this.ui.anchor,b:snap(p)})){
-          this.ui.anchor=null;if(!shift)this.ui.build=null;this.notify();
+          this.ui.anchor=shift?snap(p):null;if(!shift)this.ui.build=null;this.notify();
         }
         return;
       }
@@ -222,19 +235,42 @@ export class Duel{
       const selection=army.filter(v=>(v.x-a.x)*(v.x-b.x)<=0&&(project(g,v).y-21-a.y)*(project(g,v).y-21-b.y)<=0);
       this.choose(army.filter(v=>selection.includes(v)||shift&&this.ui.chosen.includes(v.id)));return;
     }
-    const item=g.units.filter(u=>u.side===s||visible(g,s,u)).map(v=>({v,d:dist(project(g,p),{x:v.x,y:project(g,v).y-(barrierKind(v.kind)?15:building(v.kind)?38:23)})/(barrierKind(v.kind)?24:building(v.kind)?63:Math.max(28,16/this.cam.scale))})).sort((a,b)=>a.d-b.d)[0];
+    if(g.opt.mode==='battle'){
+      const v=g.units.slice().sort((a,b)=>dist(a,p)-dist(b,p))[0];
+      if(v&&dist(v,p)<Math.max(31,16/this.cam.scale)){
+        if(v.side===s&&!right){
+          if(shift)this.choose(army.filter(a=>this.ui.chosen.includes(a.id)!==(a===v)));else this.wing(v.wing??0);
+          return;
+        }
+        if(!allied(g,s,v.side)){this.send(this.ui.formation==='pincer'?centerOf(troops(g,v.side)):p,true);return}
+      }
+      if(this.ui.chosen.length)this.send(p,right||shift);else this.hint('Wähle zuerst einen Verband.');
+      return;
+    }
+    const item=g.units.filter(u=>u.side===s||visible(g,s,u)).map(v=>({v,d:dist(project(g,p),{x:v.x,y:project(g,v).y-(v.kind==="field"?0:barrierKind(v.kind)?15:building(v.kind)?38:23)})/(v.kind==="field"?55:barrierKind(v.kind)?24:building(v.kind)?63:Math.max(28,16/this.cam.scale))})).sort((a,b)=>a.d-b.d)[0];
     const target=item&&item.d<1?item.v:null;
     const node=g.nodes.findIndex(n=>dist(n,p)<64||n.item===1&&dist({x:n.x,y:n.y-53},p)<62);
     const working=own.some(v=>v.kind==='worker'&&this.ui.chosen.includes(v.id));
+    if(target&&working&&target.kind==='field'&&target.side===s){
+      if(this.dispatch({op:'tend',id:target.id,ids:this.ui.chosen}))this.hint('Bauer bewirtschaftet das Feld.');return;
+    }
+    if(target&&allied(g,s,target.side)&&!building(target.kind)&&own.some(v=>v.kind==='priest'&&v!==target&&this.ui.chosen.includes(v.id))){
+      if(this.dispatch({op:'heal',id:target.id,ids:this.ui.chosen}))this.hint('Pfarrer begleitet '+labels[target.kind]+'.');return;
+    }
     if(node>=0&&(working||right&&!this.ui.chosen.length||!target&&!this.ui.chosen.length)){this.assign(node);return}
     if(target&&target.side===s&&!right&&!building(target.kind)){
       const ids=this.ui.chosen;
+      if(!shift&&military(target.kind)){
+        const group=new Set([target]),soldiers=army.filter(v=>military(v.kind));
+        for(const a of group)for(const v of soldiers)if(!group.has(v)&&dist(a,v)<81)group.add(v);
+        this.choose([...group]);return;
+      }
       this.choose(shift?army.filter(v=>ids.includes(v.id)!==(v===target)):[target]);return;
     }
-    if(target&&target.side!==s&&this.ui.chosen.length){this.send(target,true,target.id);return}
+    if(target&&!allied(g,target.side,s)&&this.ui.chosen.length){this.send(target,true,target.id);return}
     if(target&&!right){this.clear();this.ui.focus=target.id;this.hint(labels[target.kind]+' · '+target.hp+' LP');this.notify();return}
-    const base=keep(g,s),enemy=keep(g,other(s));
-    if(dist(p,{x:enemy.x,y:enemy.y-37})<129){this.attack();return}
+    const base=keep(g,s),enemy=keep(g,rival(g,s,p));
+    if(dist(p,{x:enemy.x,y:enemy.y-37})<129){this.send(enemy,true);return}
     if(dist(p,{x:base.x,y:base.y-44})<118&&!right){this.selectCastle();return}
     if(!this.ui.chosen.length&&!right){
       this.clear();const z=solid(g,p);
@@ -271,12 +307,12 @@ export class Duel{
       else if(this.ui.drag)this.ui.drag.b=pos(e);
     };
     el.onpointerup=e=>{
-      if(!press||!e.isPrimary)return;press=null;if(!pan&&e.button!==1)this.release(pos(e),e.button===2,e.shiftKey);else this.ui.drag=null;
+      if(!press||!e.isPrimary)return;press=null;if(e.pointerType==='touch')this.ui.hover=null;if(!pan&&e.button!==1)this.release(pos(e),e.button===2,e.shiftKey);else this.ui.drag=null;
     };
     el.onpointercancel=()=>{press=null;this.ui.drag=null};
     el.onpointerleave=()=>{this.ui.hover=null;this.pointer=null};
     el.ondblclick=e=>{
-      if(this.ui.chosen.length!==1)return;
+      if(this.ui.chosen.length!==1||this.g.opt.mode==='battle')return;
       const own=mine(this.g,this.side),u=own.find(v=>v.id===this.ui.chosen[0]);
       if(u&&dist(pos(e),u)<85)this.choose(own.filter(v=>v.kind===u.kind));
     };

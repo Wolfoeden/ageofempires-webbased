@@ -117,3 +117,22 @@ ui.resetPan();ui.release(C.ground(town,{x:a.x,y:C.project(town,a).y-38}),false,f
 ui.buy('guard');assert.equal(p.queue.at(-1).base,a.id);
 ui.release(spots[0],true,false);assert.deepEqual(a.rally,spots[0]);
 console.log('PASS: mouse edge scrolling, pointer exit, touch isolation, barracks click and recruitment');
+
+const battlefield=empty({mode:'battle',layout:'shared',civ:'rom'});
+ui.g=battlefield;ui.side=0;ui.clear();Object.assign(ui.cam,{x:0,y:0,w:2304,h:1920,scale:.4});
+el.setPointerCapture=noop;
+const tap=v=>{
+ const e={isPrimary:true,clientX:v.x*.4,clientY:v.y*.4,pointerType:'touch',pointerId:5,button:0};
+ el.onpointerdown(e);el.onpointerup(e);
+};
+tap(battlefield.units.find(u=>u.side===0&&u.wing===-1));assert.equal(ui.ui.chosen.length,20);
+tap(battlefield.units.find(u=>u.side===0&&!u.wing));assert.equal(ui.ui.chosen.length,126);
+ui.chooseAll();ui.form('pincer');tap(C.troops(battlefield,1)[50]);
+assert.ok(C.troops(battlefield,0).some(u=>u.route?.length>2));
+ui.g=empty({map:'tal',civ:'rom'});ui.clear();ui.cam.scale=1;
+const v=ui.g.units[0];
+ui.release(C.ground(ui.g,{x:v.x,y:C.project(ui.g,v).y-22}),false,false);
+assert.equal(ui.ui.chosen.length,3);
+ui.form('line');ui.release({x:v.x+223,y:v.y+40},false,false);
+assert.ok(C.troops(ui.g,0).every(u=>u.goal&&u.formation==='line'));
+console.log('PASS: touch on wings, group selection, pincer attack and field movement');

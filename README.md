@@ -1,6 +1,6 @@
 # Falkenfurt
 
-Falkenfurt ist ein eigenständiges mittelalterliches Echtzeitstrategiespiel für zwei Personen oder eine Partie gegen den Computer. Es läuft im Browser und hat eine deutsche Oberfläche.
+Falkenfurt ist ein eigenständiges mittelalterliches Echtzeitstrategiespiel für ein bis vier Personen. Es läuft auf Deutsch im Browser und lässt sich mit Maus oder Touch bedienen.
 
 ![Zwillingsfurt](public/karte-furt.webp)
 
@@ -15,7 +15,7 @@ npm install
 npm run dev
 ```
 
-Öffne die im Terminal ausgegebene lokale Adresse. Wähle **Gegen KI spielen** für eine Einzelpartie. Für zwei Spieler erstellt eine Person einen Raum, die andere öffnet den Einladungslink auf demselben Server. Zwei getrennte Browserprofile auf demselben Rechner eignen sich zum Ausprobieren. Ein localhost-Link funktioniert nur auf dem eigenen Gerät.
+Öffne die im Terminal ausgegebene lokale Adresse. Wähle **Gegen KI spielen** für eine Einzelpartie. Unter **Online spielen** legt der Gastgeber den Modus und die Verteilung der Plätze auf die Reiche fest. Alle anderen öffnen den Einladungslink und wählen einen Platz. Sobald der letzte Platz besetzt ist, startet der Countdown. Zwei getrennte Browserprofile auf demselben Rechner eignen sich zum Ausprobieren. Ein localhost-Link funktioniert nur auf dem eigenen Gerät.
 
 ```sh
 npm test
@@ -25,12 +25,27 @@ npm start
 
 Der lokale Vite-Server bindet an die Loopback-Adresse und lädt die Spiel-API über die native TypeScript-Unterstützung von Node. Die Vorschau dient dem lokalen Testen. Für öffentliches Hosting braucht die Anwendung einen dauerhaften Server mit Zugriffsschutz, HTTPS und einer persistenten Datenbank. Statisches Hosting allein unterstützt keine Duelle. Die selbst gehostete Fassung nutzt SQLite und ist unabhängig von der gehosteten Spielseite.
 
+## Reiche und Bündnisse
+
+Eine Farbe steht für ein Reich. Spieler derselben Farbe teilen sich alle Einheiten, Ressourcen, Gebäude und Forschungen. Beide können gleichzeitig Befehle erteilen. Bei widersprüchlichen Befehlen an dieselbe Einheit gilt der zuletzt vom Server angenommene. Eine Aufgabe gilt für das ganze Reich.
+
+| Plätze | Verteilung |
+| --- | --- |
+| 2 | Duell |
+| 3 | Zwei im selben Reich gegen einen, zwei verbündete Einzelreiche gegen einen oder jeder gegen jeden |
+| 4 | Zwei geteilte Reiche, zwei Bündnisse, vier Einzelreiche, drei gegen einen im Verhältnis 3+1 oder ein Zweierreich und zwei unabhängige Einzelreiche |
+
+Wer **3 · Zwei in einem Reich gegen einen** wählt, teilt die blaue Burg mit Platz 2. Platz 3 führt Rot. Verbündete verschiedener Farben haben eigene Kassen und können die Tore des anderen passieren. Wer den Einladungslink kennt, kann einen freien Platz besetzen. Gib ihn nur an deine Mitspieler weiter.
+
 ## Spielen
 
-- Wähle Goten für schnelle Infanterie und Schildhüter oder Perser für schnelle Reiterausbildung und Bogenreiter.
+- Goten bilden Infanterie schneller aus, Perser die Reiterei. Römer können in der Kaserne Legionäre ausbilden und den Schildblock erforschen.
+- In einer **Feldschlacht** stehen pro Reich anfangs 50.400 Fußsoldaten und 10.240 Reiter bereit. Bewegung und Kampf werden für 166 Verbände je Seite berechnet. Wähle die Mitte, einen Flügel oder alle, dann Block, Linie, Keil, Zange oder Ring und ein Ziel. **Angriff** richtet die Formation auf den nächsten Gegner aus. Pfeile, Speere und Angriffe von hinten haben unterschiedliche Wirkung. Bei weniger als fünf Prozent der Anfangsstärke zieht ein Heer ab.
+- Die Hauptburg bietet **Festung** für zähere Mauern und automatische Reparaturen oder **Feldzug** für schnellere Truppen und stärkere Rammböcke. Der erste Entschluss ist kostenlos. Ein Wechsel kostet 150 Gold.
+- Baue Felder auf flachem Boden. Ein Bauer sät und erntet automatisch. Eine Mühle in der Nähe erhöht den Ertrag. Im Gotteshaus ausgebildete Pfarrer heilen Verbündete und begleiten eine gewählte Einheit.
 - **Endlosreich** hat keine Zeitbegrenzung. Wer die gegnerische Hauptstadt besiegt, gewinnt eine Krone. Die Hauptstadt wird wieder aufgebaut und zwei Minuten Waffenruhe beginnen. Dörfer und Forschungen bleiben bestehen. Belagerung und Fahnenkampf sind eigene Spielmodi mit einer Siegbedingung.
 - Die Karten reichen bis 16.720 × 9.410 Welteinheiten. Auf Bergkuppen kann gebaut werden. Gefälle beeinflusst das Lauftempo. Angriffe aus mehr als 25 Höhenpunkten über dem Ziel verursachen 25 % zusätzlichen Schaden.
-- Unter **Bauen** blätterst du mit dem Seitenknopf durch die Gebäude. Setze bei Mauern Start- und Endpunkt. Reiße einen Abschnitt ab, um Platz für ein Tor zu schaffen.
+- Unter **Bauen** blätterst du mit dem Seitenknopf durch die Gebäude. Setze bei Mauern Start- und Endpunkt. Halte Umschalt gedrückt, um direkt an einer Ecke weiterzubauen. Wähle einen fertigen Mauerabschnitt und dann **Tor einbauen**.
 - Wähle das Ausbildungsgebäude und dann eine Einheit. Ein Rechtsklick setzt den Sammelpunkt. Forschungen und Ausbildung verwenden die jeweilige Produktionsstätte.
 - Ab der Grafschaft kannst du neue Dorfzentren gründen. Ein Markt, eine Kaserne oder ein Gotteshaus erlauben je eine Spezialisierung. Drei und sechs verschiedene Gebäudearten im Umkreis erhöhen die Stufe. Die dritte Stufe schaltet ein örtliches Großprojekt frei.
 
@@ -47,7 +62,7 @@ Der lokale Vite-Server bindet an die Loopback-Adresse und lädt die Spiel-API ü
 
 ## Spielstände
 
-Solo speichert alle zwölf Sekunden und beim bewussten Speichern in IndexedDB. Die gespeicherten Welten gehören zum Browserprofil und zur jeweiligen Website. Online speichert der Server die Welt, der Browser den Zugang zum eigenen Platz. Nach fünf Sekunden ohne Verbindung eines Spielers pausiert der Server Partien ohne Zeitlimit. Räume mit Zeitlimit verfallen nach 90 Minuten. **Welten fortsetzen** führt zu den gespeicherten Partien.
+Solo speichert alle zwölf Sekunden und beim bewussten Speichern in IndexedDB. Die gespeicherten Welten gehören zum Browserprofil und zur jeweiligen Website. Online speichert der Server die Welt, der Browser den Zugang zum eigenen Platz. In Partien ohne Zeitlimit pausiert der Server nach fünf Sekunden, wenn ein noch aktives Reich von niemandem mehr geführt wird. Räume mit Zeitlimit verfallen nach 90 Minuten. **Welten fortsetzen** führt zu den gespeicherten Partien.
 
 Der lokale Server legt die Datei `worlds.sqlite` im Verzeichnis `~/.falkenfurt` an. Mit `FALKENFURT_DATA` kannst du ein anderes Verzeichnis außerhalb des Webprojekts wählen. Löschen der Browserdaten kann Solo-Partien und Online-Zugänge unwiederbringlich entfernen. Sichere die Datenbank bei gestopptem Server und veröffentliche keine Datenbankdateien oder Zugangsschlüssel.
 

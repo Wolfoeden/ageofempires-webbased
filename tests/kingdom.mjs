@@ -17,7 +17,7 @@ const DB={prepare(sql){return new Statement(sql)},batch(stmts){return Promise.al
 let now=Date.now();
 const source=readFileSync('app/api/match/route.ts','utf8')
   .replace(/^import .*$/gm,'').replace('export async function POST','async function POST');
-const post=Function('env','Date','core','const {advance,empty,order,end}=core;'+stripTypeScriptTypes(source)+';return POST;')({DB},{now:()=>now},core);
+const post=Function('env','Date','core','const {seats,advance,empty,order,end}=core;'+stripTypeScriptTypes(source)+';return POST;')({DB},{now:()=>now},core);
 const uid=()=>crypto.randomUUID();
 const blue=uid(),red=uid(),other=uid();let room=uid();
 async function request(key,act,extra={},expected=200){
@@ -123,3 +123,39 @@ const resumed=await request(blue,'sync');
 assert.equal(resumed.clock,back.clock+25);assert.equal(resumed.g.winner,null);
 assert.deepEqual((await request(red,'sync')).g,resumed.g);
 console.log('PASS: independent civilization choices, simulated 120-day absence, paused server, both seats resume the same world');
+
+for(const layout of Object.keys(core.layouts)){
+  room=uid();
+  const plan=core.layouts[layout].seats,players=plan.map(()=>uid());
+  const invite=await request(players[0],'create',{opt:{layout,mode:'realm',size:3,wealth:2}});
+  assert.equal(invite.taken.length,plan.length);
+  if(plan.length>2){
+    assert.ok((await request(other,'join',{slot:2})).waiting);
+    assert.ok((await request(other,'cancel')).closed);
+    assert.equal((await request(uid(),'peek')).taken[2],false);
+  }
+  await Promise.all(players.slice(1).reverse().map((key,i)=>request(key,'join',{slot:players.length-i-1,civ:'rom'})));
+  await request(uid(),'join',{},409);
+  await request(uid(),'sync',{},403);
+  const clients=await Promise.all(players.map(key=>request(key,'sync')));
+  assert.deepEqual(clients.map(v=>v.side),plan);
+  for(const client of clients){
+    assert.deepEqual(client.g,clients[0].g);
+    for(const key of players)assert.ok(!JSON.stringify(client).includes(key));
+    assert.equal(client.g.p[0].civ,'goten');
+    assert.equal(client.g.p[1].civ,'rom');
+  }
+  now+=3700;
+  const results=await Promise.all(players.map(key=>request(key,'order',{seq:1,cmd:{op:'buy',kind:'worker'}})));
+  assert.ok(results.every(x=>x.seq===1&&!x.note));
+  const snapshot=(await request(players[0],'sync')).g;
+  snapshot.p.forEach((v,s)=>assert.equal(v.queue.length,plan.filter(i=>i===s).length));
+  for(let n=0;n<3;n++){
+    now+=2300;
+    for(const id of core.realms(snapshot))assert.equal((await request(players[plan.lastIndexOf(id)],'sync')).waitingPeer,false);
+  }
+  assert.equal((await request(players[0],'sync')).waitingPeer,false);
+  await request(players[0],'order',{seq:1,cmd:{op:'giveup'}});
+  assert.ok(!(await request(players[0],'sync')).g.p[0].out);
+}
+console.log('PASS: all nine layouts, simultaneous seats and independent order counters, privacy and shared presence');
