@@ -247,3 +247,18 @@ export function step(g,dt){
  }
  for(const j of g.jobs.slice())if(j.done>=j.total)end(g,j,true)
 }
+
+// Run the village on a fixed clock, even when rendering is delayed. Discard
+// suspended time and cap work after a long stall to avoid a catch-up spiral.
+export function createClock(g){
+ let last=null,debt=0
+ return function advance(t,active,speed=1){
+  if(!active||last===null){last=active?t:null;debt=0;return 0}
+  debt+=clamp((t-last)/1000,0,2)*speed
+  last=t
+  const steps=floor(debt*60+1e-8)
+  debt-=steps/60
+  for(let i=0;i<steps;i++)step(g,1/60)
+  return steps
+ }
+}

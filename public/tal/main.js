@@ -2,13 +2,14 @@ import {valley,ground,walkH,sin,cos,hypot,PI,atan2,clamp,min,max,floor,abs,round
 import {Mesh} from './mesh.js'
 import {renderer,camera,pick,project,axes} from './render.js'
 import {activity} from './life.js'
-import {step,plan,start,command,cancel,recruit,names,tools,lookup} from './sim.js'
+import {createClock,plan,start,command,cancel,recruit,names,tools,lookup} from './sim.js'
 import {init,tell,$,icon,button,costText} from './ui.js'
 
 const saveKey='falkenfurt:flusstal:1'
 let g
 try{const saved=JSON.parse(localStorage.getItem(saveKey));if(saved?.version===1&&saved.folk.length&&saved.buildings.length>=24)g=saved}catch{}
 if(!g)g=valley()
+const advance=createClock(g)
 let canvas=$('view')
 const ui=$('marks'),ctx=ui.getContext('2d'),map=$('map'),mm=map.getContext('2d'),dynamic=new Mesh(14000)
 let engine
@@ -140,7 +141,7 @@ function dispatch(k){
  if(k==='home')home()
  if(k==='rot'){yaw+=PI/4;zoomFocus=null}
  if(k==='plus'||k==='minus')setZoom(k==='plus'?1.31:1/1.31)
- if(k==='menu'){menu.showModal();keys.clear();edge=null;save();samples=ms=since=0}
+ if(k==='menu'){menu.showModal();advance(now(),false);keys.clear();edge=null;save();samples=ms=since=0}
  if(k==='close'){menu.close();$('confirm').hidden=true}
  if(k==='new')$('confirm').hidden=false
  if(k==='cancelNew')$('confirm').hidden=true
@@ -153,7 +154,7 @@ function dispatch(k){
   document.querySelector('[data-act=speed]').textContent=String(speed).replace('.',',')+'×'
  }
  if(k==='pause'){
-  paused=!paused
+  paused=!paused;advance(now(),!paused)
   const b=document.querySelector('[data-act=pause]')
   b.innerHTML=icon(paused?'play':'pause');b.setAttribute('aria-label',paused?'Weiterspielen':'Pause')
   b.title=paused?'Weiterspielen':'Pause (Leertaste)';b.classList.toggle('on',paused)
@@ -343,7 +344,7 @@ function bind(){
  window.onkeyup=e=>keys.delete(e.key.toLowerCase())
  window.onblur=()=>{keys.clear();release()}
  window.onresize=fit
- document.addEventListener('visibilitychange',()=>{prev=now();if(document.hidden){save();samples=since=0}})
+ document.addEventListener('visibilitychange',()=>{prev=now();advance(prev,false);if(document.hidden){save();samples=since=0}})
 }
 function move(dt){
  const key=(a,b)=>Number(keys.has(a)||keys.has(b))
@@ -449,17 +450,20 @@ function cpuFrame(t,light){
  engine.animate(old,activity(dynamic,g,old),light)
  return true
 }
+function update(){
+ const active=ready&&!paused&&!document.hidden&&!menu.open
+ if(advance(now(),active,speed)){
+  request()
+  if(g.time-lastSave>=9)save()
+ }
+}
 function frame(t){
  requestAnimationFrame(frame)
  if(document.hidden||menu.open||rendered<0){prev=t;return}
  const dt=clamp((t-prev)*.001,0,.34)
  if(!stale&&dt<(engine.software?.031:.013))return
  const begin=now();prev=t;move(min(dt,.075))
- if(!paused&&ready){
-  let n=dt*speed
-  while(n>.000001){step(g,min(n,.045));n-=.045}
- }
- request()
+ update()
  const light=.5+.5*clamp(1.25+1.6*cos((g.time/45-4)/24*PI*2))
  if(engine.software&&worker){if(!cpuFrame(t,light))return}
  else engine.frame(cam,activity(dynamic,g,cam),g.time,light)
@@ -467,12 +471,13 @@ function frame(t){
  if(!since)since=t
  samples++
  if(t-since>1250){
-   $('meter').textContent=(engine.software?'Software':'WebGL')+' · '+round(1000*samples/(t-since))+' Bilder/s · '+round(ms/samples)+' ms Rechenzeit'+(saveError?'':' · Lokal gespeichert')
+   const fps=round(1000*samples/(t-since))
+   $('meter').textContent=(engine.software?'Software':'WebGL')+' · '+fps+(fps===1?' Bild/s':' Bilder/s')+' · '+round(ms/samples)+' ms Rechenzeit'+(saveError?'':' · Lokal gespeichert')
    samples=0;ms=0;since=t
  }
  if(t-lastUi>147||!ready){lastUi=t;hud();mini()}
  if(!ready){
-  ready=true;save();$('curtain').style.opacity=0
+  ready=true;update();save();$('curtain').style.opacity=0
   setTimeout(()=>$('curtain').hidden=true,510)
  }
 }
@@ -481,4 +486,4 @@ try{
  worker=new Worker(new URL('./worker.js',import.meta.url),{type:'module'})
  worker.onmessage=prepared;worker.onerror=serial
 }catch{}
-request();requestAnimationFrame(frame)
+request();setInterval(update,1000/30);requestAnimationFrame(frame)

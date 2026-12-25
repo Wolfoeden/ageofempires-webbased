@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import {valley,walkH,ground,shore,bridge,distance} from '../public/tal/world.js'
 import {project,pick,camera,software} from '../public/tal/render.js'
-import {plan,start,cancel,recruit,route,command,step} from '../public/tal/sim.js'
+import {plan,start,cancel,recruit,route,command,step,createClock} from '../public/tal/sim.js'
 import {Mesh} from '../public/tal/mesh.js'
 import {activity} from '../public/tal/life.js'
 import {prepare} from '../public/tal/scenery.js'
@@ -103,3 +103,18 @@ for(let i=0;i<5;i++){
  run(.23);e.frame(cam,activity(dynamic,g,cam),g.time,1)
 }
 console.log('PASS: cached landscape and partial screen updates match five complete 3D frames')
+
+{
+ const slow=valley(),fast=structuredClone(slow)
+ const low=createClock(slow),high=createClock(fast)
+ for(let i=0;i<=30;i++)low(i*1000,true)
+ for(let i=0;i<=1800;i++)high(i*1000/60,true)
+ assert.deepEqual(slow,fast)
+ assert(Math.abs(slow.time-30)<1e-6)
+ low(30000,false)
+ low(350000,true)
+ assert.deepEqual(slow,fast)
+ assert.equal(low(351000,true,2),120)
+ assert.equal(low(352000,true,.5),30)
+ console.log('PASS: identical village at 1 and 60 fps, no catch-up on resume, speed controls')
+}
