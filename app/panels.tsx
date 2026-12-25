@@ -1,23 +1,24 @@
 "use client";
 import {useState,type RefObject,type ReactNode} from 'react';
-import {Swords,Shield,Wheat,Trees,Axe,Castle,Check,UsersRound,BookOpen,X,Pause,DoorOpen,Timer,MousePointer2,House,Flag,Coins,Mountain,Plus,Minus,Crown,Anvil,ShieldHalf,Hammer,Move,MapPin,Crosshair,ChevronDown,LockKeyhole,RotateCcw} from 'lucide-react';
+import {Shovel,Pickaxe,Route,TreePine,Layers,Undo2,Swords,Shield,Wheat,Trees,Axe,Castle,Check,UsersRound,BookOpen,X,Pause,DoorOpen,Timer,MousePointer2,House,Flag,Coins,Mountain,Plus,Minus,Crown,Anvil,ShieldHalf,Hammer,Move,MapPin,Crosshair,ChevronDown,LockKeyhole,RotateCcw} from 'lucide-react';
 import {Duel,type Hud} from '@/game/client';
-import {type Side,colors,layouts,armyStrength,realms,allied,formations,formationLabel,military,fieldYield,teamOf,wallPlan,projects,projectBlock,projectTips,settlement,districtBlock,districts,barrierKind,nations,canTrain,civItem,title as itemTitle,type Civ,place,high,learned,needs,upgrades,defaults,settings,names,levels,stocks,maps,labels,costs,info,times,resources,eras,houses,soldiers,building,tech,blocked,room,pop,economy,stats,peace,maxHP,end,flagGoal,keep,mine,type Options,type State,type Item} from '@/game/core';
+import {toolshed,toolGuide,toolLabel,crew,workTime,checkWorks,along,project,type Side,colors,layouts,armyStrength,realms,allied,formations,formationLabel,military,fieldYield,teamOf,wallPlan,projects,projectBlock,projectTips,settlement,districtBlock,districts,barrierKind,nations,canTrain,civItem,title as itemTitle,type Civ,place,high,learned,needs,upgrades,defaults,settings,names,levels,stocks,maps,labels,costs,info,times,resources,eras,houses,soldiers,building,tech,blocked,room,pop,economy,stats,peace,maxHP,end,flagGoal,keep,mine,type Options,type State,type Item} from '@/game/core';
 export const clock=(sec:number)=>Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0');
 export function Help(){
   return <div className="guide">
     <div><Wheat/><p><b>Versorge die Siedlung.</b> Deine Bauern beginnen automatisch. Wähle einen Bauern und klicke auf Beeren, Bäume, Gold oder Stein. Mit einem Klick auf den Vorrat oben teilst du Bauern zu Hause neu zu. Lege in der Ebene Felder an. Eine Mühle in der Nähe erhöht den Ertrag.</p></div>
+    <div><Shovel/><p><b>Gestalte die Welt.</b> Wähle „Gelände“. Auf der Karte markierst du eine Stelle oder mit einem zweiten Tipp einen Streifen. „Los“ schickt bis zu drei freie Bauern oder die ausgewählten Bauern. Ebnen übernimmt die Höhe des Startpunkts. Auf Wegen sind alle 35 % schneller. Roden schafft Bauplatz, Abtragen öffnet Felsgrate.</p></div>
     <div><Hammer/><p><b>Baue frei.</b> Wähle unter „Bauen“ ein Gebäude. Grün erlaubt den Bau, Rot sperrt ihn. Umschalt hält das Werkzeug aktiv. Rechtsklick bricht ab. Ein freier Bauer läuft zur Baustelle.</p></div>
     <div><Crown/><p><b>Entwickle dein Reich.</b> Klicke deine Burg für Bauern und die nächste Stufe an. Jede Kaserne bildet eigene Kämpfer und Speerträger aus. Schützen entstehen am Schießplatz, Reiter im Stall und Rammböcke in der Werkstatt. Forschung und Ausbildung teilen sich nur im selben Gebäude eine Warteschlange.</p></div>
     <div><MousePointer2/><p><b>Gib Befehle.</b> Anklicken oder Rahmen ziehen, dann das Ziel wählen. Doppelklick wählt alle der gleichen Art. Mit Umschalt marschiert die Gruppe kampfbereit. Wähle ein Ausbildungsgebäude und setze per Rechtsklick seinen Sammelpunkt. Mit „Sammeln“ und Rechtsklick löschst du ihn.</p></div>
-    <div><Move/><p><b>Bewege die Karte.</b> Maus an den Spielfeldrand bewegen, mit rechts ziehen, wischen, Pfeiltasten oder Minikarte nutzen. Zoome mit Mausrad oder ±. Rechtsklick auf die Minikarte schickt das Heer dorthin.</p></div>
+    <div><Move/><p><b>Bewege die Karte.</b> Maus an den Spielfeldrand bewegen, mit rechts ziehen, wischen, Pfeiltasten oder Minikarte nutzen. Zoome mit Mausrad, zwei Fingern oder ±. Bauern und Soldaten verfolgen ihren Angreifer. Wähle „Halten“, um dies zu verhindern. Rechtsklick auf die Minikarte schickt das Heer dorthin.</p></div>
     <div><Mountain/><p><b>Nutze das Gelände.</b> Bergkuppen kannst du bebauen. Felsgrate und Seen versperren den Weg. Von Anhöhen aus verursachen Truppen und Wachtürme 25 % mehr Schaden gegen tiefer gelegene Ziele. Baue Holzlager und Bergwerke bei den Rohstoffen, Gehöfte neben Mühlen.</p></div>
     <div><House/><p><b>Gründe Dörfer.</b> Baue ein Dorfzentrum und wähle es an. Ein Markt, eine Kaserne oder eine Kirche in der Nähe ermöglichen je eine Spezialisierung für 150 Gold. Drei und sechs verschiedene Nachbargebäude erhöhen die Dorfstufe. Auf Stufe 3 kannst du ein Großprojekt vollenden. Mauern ziehst du vom ersten bis zum zweiten Klick. Klicke ein fertiges Mauerstück an, um es in ein Tor umzubauen. Mit Umschalt baust du an der letzten Ecke weiter.</p></div>
     <div><Crown/><p><b>Endlosreich.</b> Eine gefallene Hauptstadt bringt dem Gegner eine Krone. Die Hauptstadt wird wieder aufgebaut und zwei Minuten Waffenruhe beginnen. Dörfer und Wissen bleiben. Online pausiert eine Partie ohne Zeitlimit nach fünf Sekunden Abwesenheit.</p></div>
     <div><Plus/><p><b>Versorge dein Heer.</b> Bilde in der Kirche Pfarrer aus. Sie heilen automatisch. Wähle einen Pfarrer und dann einen Verbündeten, um ihn zu begleiten.</p></div>
     <div><Swords/><p><b>Feldschlacht.</b> Tippe auf Zentrum oder Flügel, wähle eine Formation und dann das Ziel. „Zange“ und „Angriff“ führen die Reiter hinter die feindliche Linie. Unter fünf Prozent Stärke zieht sich das Heer zurück. Beim Reichsaufbau wählst du mit einem Klick eine zusammenstehende Truppe und mit Umschalt einzelne Soldaten.</p></div>
     <div><Flag/><p><b>Gewinne das Duell.</b> Zerstöre die Burg. Besetze Fahnen mit Soldaten für Gold und einen Punkt pro Sekunde. Im Fahnenmodus kannst du damit direkt gewinnen. Nach Ablauf zählen dort zuerst die Punkte, sonst die Burg-Lebenspunkte.</p></div>
-    <small>A Alle Soldaten · F Angriff · B Bauer auswählen · H Burg · N Nächstes Dorf · R Randscrollen · Esc Abbrechen · Strg + 1–5 Gruppe speichern · 1–5 Gruppe wählen</small>
+    <small>T Gelände · Eingabe Auftrag bestätigen · A Alle Soldaten · F Angriff · B Bauer auswählen · H Burg · N Nächstes Dorf · R Randscrollen · Esc Abbrechen · Strg + 1–5 Gruppe speichern · 1–5 Gruppe wählen</small>
   </div>
 }
 export function Summary({o}:{o:Options}){
@@ -30,10 +31,10 @@ export function Setup({o,set,net,close,start,busy,error}:{o:Options,set:(o:Optio
     return <label><span>{label}</span><div className="select"><select disabled={busy} value={options.indexOf(o[key]??"duel")} onChange={e=>set(settings({...o,[key]:options[+e.target.value]}))}>{options.map((v,i)=><option key={i} value={i}>{titles?.[i]||String(v)}</option>)}</select><ChevronDown/></div></label>
   }
   return <div className="veil setup"><section className="board" role="dialog" aria-modal aria-label="Partie einrichten">
-    <div className="cap"><ShieldHalf/><h2>{net?'Online spielen':'Einzelspieler'}</h2><button aria-label="Zurück" onClick={close} disabled={busy}><X/></button></div>
+    <div className="cap"><ShieldHalf/><h2>{net?'Online spielen':o.mode==='sandbox'?'Freies Spiel':'Einzelspieler'}</h2><button aria-label="Zurück" onClick={close} disabled={busy}><X/></button></div>
     <div className="paper">
       <div className="fields matchType">
-        {select('mode','Spielmodus',['realm','siege','flags','battle'],['Endlosreich','Belagerung','Fahnenkampf','Feldschlacht'])}
+        {select('mode','Spielmodus',['realm','siege','flags','battle',...net?[]:['sandbox']],['Endlosreich','Belagerung','Fahnenkampf','Feldschlacht','Freies Spiel'])}
         {net&&select('layout','Spieler und Reiche',Object.keys(layouts),Object.values(layouts).map(v=>v.name))}
       </div>
       {net&&<div className="seats">{layouts[o.layout||'duel'].seats.map((s,i)=><span key={i} data-team={s}>{i===0?'Du':'Platz '+(i+1)} · {colors[s]}</span>)}</div>}
@@ -46,15 +47,17 @@ export function Setup({o,set,net,close,start,busy,error}:{o:Options,set:(o:Optio
       <div className="fields">
         {o.mode!=='battle'&&<>
         {select('size','Kartengröße',[1,2,3,4,5,8,10],[1,2,3,4,5,8,10].map(i=>names[i-1]+' · '+i*i+'× Fläche'))}
+        {o.mode!=='sandbox'&&<>
         {o.mode!=='realm'&&select('minutes','Spieldauer',[0,5,10,15,20,30],['Ohne Zeitlimit','5 Minuten','10 Minuten','15 Minuten','20 Minuten','30 Minuten'])}
         {select('wealth','Startrohstoffe',[0,1,2],stocks)}
         {select('limit','Bevölkerungslimit',[0,30,50,80,200],['Ohne Limit','30','50','80','200'])}
         {select('peace','Friedenszeit',[0,60,120],['Keine','1 Minute','2 Minuten'])}
+        </>}
         {select('fog','Sicht',[false,true],['Offene Karte','Kriegsnebel'])}
         </>}
-        {!net&&select('ai','KI-Stärke',[0,1,2],levels)}
+        {!net&&o.mode!=='sandbox'&&select('ai','KI-Stärke',[0,1,2],levels)}
       </div>
-      <p className="goal"><Flag/>{o.mode==='battle'?'Stelle 60.640 Soldaten in 166 Verbänden auf. Halte die Mitte und greife über die Flanken an.':o.mode==='realm'?'Spiele ohne Zeitlimit. Erobere Kronen und entwickle deine Dörfer über viele Sitzungen.':o.mode==='flags'?'Halte die Fahnen für '+(o.minutes?Math.min(360,o.minutes*24):720)+' Punkte oder zerstöre die Burg.':'Zerstöre die Burg. Bei Zeitablauf gewinnt die Burg mit mehr Lebenspunkten.'}</p>
+      <p className="goal"><Flag/>{o.mode==='sandbox'?'Ohne Gegner und Zeitlimit. Alle Baustufen sind offen. Du startest mit je 3.000 Vorräten und kannst sofort das Land umgestalten.':o.mode==='battle'?'Stelle 60.640 Soldaten in 166 Verbänden auf. Halte die Mitte und greife über die Flanken an.':o.mode==='realm'?'Spiele ohne Zeitlimit. Erobere Kronen und entwickle deine Dörfer über viele Sitzungen.':o.mode==='flags'?'Halte die Fahnen für '+(o.minutes?Math.min(360,o.minutes*24):720)+' Punkte oder zerstöre die Burg.':'Zerstöre die Burg. Bei Zeitablauf gewinnt die Burg mit mehr Lebenspunkten.'}</p>
     </div>
     {error&&<p role="alert" className="error">{error}</p>}
     <div className="bottom"><button className="reset" onClick={()=>set({...defaults})} disabled={busy}><RotateCcw/>Standard</button>
@@ -84,7 +87,7 @@ function Shapes({d}:{d:Duel|null}){
 }
 const emptyScene={chosen:[],focus:0,build:null,rally:false};
 export function Arena({d,g,side,canvas,mini,hud,online,controls,open,hint}:{d:Duel|null,g:State,side:Side,canvas:RefObject<HTMLCanvasElement|null>,mini:RefObject<HTMLCanvasElement|null>,hud:Hud,online:boolean,controls:ReactNode,open:(s:'rules'|'pause'|'leave')=>void,hint:string}){
-  const [tab,setTab]=useState(0),[over,setOver]=useState<Item|null>(null);
+  const [tab,setTab]=useState(g.opt.mode==='sandbox'?3:0),[over,setOver]=useState<Item|null>(null);
   const p=g.p[side],ui=d?.ui||emptyScene,{rate,count}=economy(g,side),time=g.opt.minutes?Math.ceil((end(g)-g.t)/10):Math.floor(g.t/10);
   const focused=g.units.find(v=>v.id===ui.focus),sel=mine(g,side).filter(u=>d?.ui.chosen.includes(u.id));
   const [page,setPage]=useState(0);
@@ -136,13 +139,19 @@ export function Arena({d,g,side,canvas,mini,hud,online,controls,open,hint}:{d:Du
   const queues=context?p.queue.filter(q=>q.base===(own?.id||0)):p.queue;
   const first=focused||sel[0],job=queues[0],hLimit=room(g,side),inhab=pop(g,side);
   const buildItems:Item[]=['barracks','field','wall','gate','town','church','mill','farm','wood','mine','market','house','tower','stable','forge','works','fort','range'];
-  const choices:Item[]=context?local:tab===0?training:tab===1?buildItems:next;
+  const earth=!context&&(!!d?.ui.tool||d?.ui.workersTab||tab===3);
+  const tool=d?.ui.tool,plan=d?.ui.plan;
+  const hands=plan?crew(g,side,ui.chosen,plan.a):[];
+  const problem=plan?checkWorks(g,side,plan)||(!hands.length?'Keine freien Bauern in der Auswahl.':''):'';
+  const work=g.earth?.sites.filter(j=>j.side===side)||[];
+  const fighters=sel.filter(u=>military(u.kind)||u.kind==='worker'),holding=fighters.every(u=>u.hold);
+  const choices:Item[]=context?local:earth?[]:tab===0?training:tab===1?buildItems:next;
   const pages=Math.ceil(choices.length/6),sheet=context?0:page<pages?page:0;
   const wall=d?.ui.anchor&&d.ui.hover&&hud.build==='wall'?wallPlan(g,side,d.ui.anchor,d.ui.hover):null;
   const preview=wall?wall.length+' Abschnitte · '+(wall.length*12)+' Stein':hud.build&&d?.ui.hover?place(g,hud.build,d.ui.hover)||blocked(g,side,hud.build)||(hud.build==='field'?'Feld · +'+fieldYield(g,d.ui.hover,side)+' Nahrung/s':''):'';
   function switchTab(i:number){
     setTab(i);setOver(null);setPage(0);
-    if(d){d.ui.focus=0;d.ui.rally=false;d.ui.build=null;d.notify()}
+    if(d){d.ui.workersTab=false;d.tool(null)}
   }
   const why=over?blocked(g,side,over):'';
   return <section className="arena">
@@ -157,13 +166,27 @@ export function Arena({d,g,side,canvas,mini,hud,online,controls,open,hint}:{d:Du
         <button title="Duell verlassen" aria-label="Duell verlassen" className="circle" onClick={()=>open('leave')}><DoorOpen/></button>
       </div>
     </header>
-    <div className={'field'+(hud.build?' buildMode':'')}>
+    <div className={'field'+(hud.build||tool?' buildMode':'')}>
       <canvas className="boardMap" ref={canvas} aria-label="Schlachtfeld"/>
-      {!ui.build&&sel.some(u=>military(u.kind))&&<Shapes d={d}/>}
+      {!ui.build&&!tool&&sel.some(u=>military(u.kind))&&<Shapes d={d}/>}
+      {tool&&<div className="earthPlan">
+        <button aria-label="Geländeaktion abbrechen" onClick={()=>d?.tool(null)}><X/></button>
+        <span><b>{toolLabel[tool]}</b>
+          {plan?problem||((hands.length===1?'1 Bauer':hands.length+' Bauern')+' · ca. '+Math.ceil(workTime(plan)/(10*hands.length))+' s vor Ort'):toolGuide[tool]}
+        </span>
+        {plan&&<button aria-label="Markierung zurücksetzen" onClick={()=>d?.tool(tool)}><Undo2/></button>}
+        {plan&&<button className="confirmPlan" disabled={!!problem} onClick={()=>d?.startWorks()}>Los</button>}
+      </div>}
       <div className="banners">
         {p.out&&<span>Reich ausgeschieden</span>}
+        {!!fighters.length&&!tool&&!ui.build&&g.opt.mode!=='sandbox'&&<button className="stance" aria-pressed={holding} title={holding?'Bei Angriff verfolgen':'Am Standort halten'} onClick={()=>d?.dispatch({op:'stance',ids:ui.chosen,hold:!holding})}>{holding?<Shield/>:<Swords/>}{holding?'Halten':'Gegenwehr'}{fighters.some(v=>v.retort)?' · Kampf':''}</button>}
+        {g.opt.mode==='sandbox'&&!work.length&&!fighters.length&&!tool&&<span>Freies Spiel</span>}
+        {work.slice(-3).map(j=><div className="workOrder" key={j.id}>
+          <button onClick={()=>d?.center(project(g,along(j,j.work/j.total)))}>{toolLabel[j.kind]} · {j.work?Math.floor(j.work*100/j.total)+' %':'unterwegs'}</button>
+          <button aria-label={toolLabel[j.kind]+' abbrechen'} onClick={()=>d?.dispatch({op:'recall',id:j.id})}><X/></button>
+        </div>)}
         {own?.kind==='field'&&<span>{g.units.some(u=>u.plot===own.id)?'Ertrag +'+fieldYield(g,own,side)+' Nahrung/s':'Bauern wählen und Feld antippen'}</span>}
-        {peace(g)&&<span>Frieden · {clock(Math.ceil((Math.max(g.truce||0,g.opt.peace*10)-g.t)/10))}</span>}
+        {g.opt.mode!=='sandbox'&&peace(g)&&<span>Frieden · {clock(Math.ceil((Math.max(g.truce||0,g.opt.peace*10)-g.t)/10))}</span>}
         {g.opt.mode==='realm'&&<span><Crown/>{nations[p.civ]} · {p.crowns||0} Kronen</span>}
         {town?.monument&&town.district&&<span><Crown/>{projects[town.district]}</span>}
         {town&&<span>{town.district?districts[town.district]:'Dorf'} · Stufe {settlement(g,town).level} · {Math.min(6,settlement(g,town).types.size)}/6 Gebäudearten</span>}
@@ -176,7 +199,7 @@ export function Arena({d,g,side,canvas,mini,hud,online,controls,open,hint}:{d:Du
       {d?.waitingPeer&&<div className="badlink">Welt pausiert · Warte auf Mitspieler</div>}
       {!hud.online&&<div className="badlink">Verbindung wird wiederhergestellt …</div>}
       {hud.wait>0&&<div className="count"><b>{hud.wait}</b><span>Du spielst {colors[side]}</span></div>}
-      {hud.wait===0&&!hint&&!over&&(hud.build||ui.rally?<button className="tutorial canCancel" onClick={()=>d?.clear()}>{hud.build?preview||labels[hud.build]+' platzieren · ⇧ mehrfach':'Sammelpunkt setzen'} <X/></button>:g.t<125&&!hud.chosen&&!ui.focus?<div className="tutorial">Starte mit einer Kaserne unter „Bauen“. Bewege die Maus zum Kartenrand, um zu scrollen.</div>:null)}
+      {hud.wait===0&&!hint&&!over&&!tool&&(hud.build||ui.rally?<button className="tutorial canCancel" onClick={()=>d?.clear()}>{hud.build?preview||labels[hud.build]+' platzieren · ⇧ mehrfach':'Sammelpunkt setzen'} <X/></button>:g.t<125&&!hud.chosen&&!ui.focus?<div className="tutorial">{g.opt.mode==='sandbox'?'Wähle unten ein Werkzeug und markiere den Boden.':'Tippe einen Bauern an, um das Gelände zu verändern.'}</div>:null)}
       {over&&!hud.build&&<div className="itemTip"><b>{itemTitle(over,p.civ)} · {times[over]} s</b><span>{info[over]}</span>{!building(over)&&<span>Ort · {needs[over]?labels[needs[over]!]:'Burg'}</span>}{why&&<em>{why}</em>}</div>}
     </div>
     <footer className="command">
@@ -184,10 +207,17 @@ export function Arena({d,g,side,canvas,mini,hud,online,controls,open,hint}:{d:Du
       <div className="deck">
         <nav>
           {context&&<button className="on" onClick={()=>switchTab(0)}>{title} ×</button>}
-          {['Einheiten','Bauen','Forschung'].map((l,i)=><button key={l} className={!context&&tab===i?'on':''} onClick={()=>switchTab(i)}>{l}</button>)}
+          {['Einheiten','Bauen','Forschung','Gelände'].map((l,i)=><button key={l} className={!context&&(earth?i===3:tab===i)?'on':''} onClick={()=>switchTab(i)}>{l}</button>)}
           {!context&&pages>1&&<button className="turnPage" aria-label="Nächste Seite" onClick={()=>{setPage((sheet+1)%pages);setOver(null)}}>{sheet+1}/{pages} ›</button>}
         </nav>
         <div className="deckItems">
+        {earth&&toolshed.map(kind=>{
+          const Icon=({level:Layers,raise:Mountain,cut:Pickaxe,road:Route,clear:Axe,plant:TreePine})[kind];
+          return <button key={kind} aria-label={toolLabel[kind]} aria-pressed={tool===kind} title={toolGuide[kind]} className={tool===kind?'placing':''} onClick={()=>{setOver(null);setTab(3);d?.tool(tool===kind?null:kind)}}>
+            <span className="portrait research"><Icon/></span><span className="unitLabel">{toolLabel[kind]}</span>
+            <small>{({level:'Terrasse',raise:'Erdwall',cut:'Senke',road:'+35 %',clear:'+60 Holz',plant:'Wald'})[kind]}</small>
+          </button>
+        })}
         {market&&[0,1,3].map(item=><div className="tradePair" key={item}>{[true,false].map(sell=><button key={String(sell)} disabled={!!own?.left} onClick={()=>d?.dispatch({op:'trade',item,sell})}>
           <span className="unitLabel">{sell?'Verkauf':'Kauf'}</span><small><span><Stock i={sell?item:2}/>100</span>→<span><Stock i={sell?2:item}/>{sell?(trading?90:60):100}</span></small>
         </button>)}</div>)}
@@ -225,7 +255,7 @@ export function Arena({d,g,side,canvas,mini,hud,online,controls,open,hint}:{d:Du
       <div className="inspection">
         <div className="inspectHead">{first?<Portrait item={first.kind} civ={g.p[first.side].civ}/>:<Castle/>}
           <div><b>{first?(sel.length>1?sel.length+' ausgewählt':itemTitle(first.kind,g.p[first.side].civ)):castle?'Burg':maps[g.opt.map]}</b>
-          <small>{first?(first.left?'Im Bau · '+Math.ceil(first.left/10)+' s':first.hp+' / '+stats[first.kind].life+' LP'):names[g.opt.size-1]+' · '+(online?'Duell':levels[g.opt.ai])}</small></div>
+          <small>{first?(first.left?'Im Bau · '+Math.ceil(first.left/10)+' s':first.hp+' / '+stats[first.kind].life+' LP'):names[g.opt.size-1]+' · '+(online?'Online':g.opt.mode==='sandbox'?'Freies Spiel':levels[g.opt.ai])}</small></div>
         </div>
         <div className="workers">{count.map((n,i)=><button key={i} title={'Bauern für '+resources[i]} onClick={()=>d?.assign(side*4+i)}><Stock i={i}/>{n}</button>)}</div>
         <button className="queue" title="Ersten Auftrag stornieren" onClick={()=>job&&d?.dispatch({op:'cancel',id:job.id})} disabled={!job}>
@@ -236,7 +266,7 @@ export function Arena({d,g,side,canvas,mini,hud,online,controls,open,hint}:{d:Du
         <button title="Alle Soldaten auswählen" onClick={()=>d?.chooseAll()}><UsersRound/>Alle ({hud.army})</button>
         <button title="Einen Bauern wählen" onClick={()=>d?.selectWorkers()}><Axe/>Bauer</button>
         <button title="Sammelpunkt für das gewählte Gebäude oder die Burg" className={ui.rally?'on':''} onClick={()=>{if(d){if(!d.productionBase()&&d.ui.focus!==-1)d.selectCastle();d.ui.rally=!d.ui.rally;d.ui.build=null;d.notify()}}}><MapPin/>Sammeln</button>
-        <button className="charge" title="Gegnerische Burg angreifen" onClick={()=>d?.attack()}><Swords/>Angriff</button>
+        {g.opt.mode==='sandbox'?<button className="charge" onClick={()=>switchTab(3)}><Shovel/>Gelände</button>:<button className="charge" title="Gegnerische Burg angreifen" onClick={()=>d?.attack()}><Swords/>Angriff</button>}
       </div>
     </footer>
   </section>

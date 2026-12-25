@@ -16,6 +16,7 @@ export async function POST(req: Request){
   const db=env.DB;
   let now=Date.now();
   if(act==='create'){
+    if(opt?.mode==='sandbox')return err('Freies Spiel ist für eine Person.');
     const initial=empty(opt,Math.floor(Math.random()*4294967296));
     await db.batch([
       db.prepare('DELETE FROM duels WHERE room IN (SELECT room FROM duels WHERE created > 0 AND created < ? LIMIT 50)').bind(now-lifetime),

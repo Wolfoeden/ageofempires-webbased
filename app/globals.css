@@ -408,3 +408,21 @@ canvas{display:block;touch-action:none;cursor:crosshair}
  .shapes,.groups,.maneuver{gap:2px}.shapes button{padding:3px 1px}.shapes button svg{height:15px}
  .maneuver svg{display:none}
 }
+
+.earthPlan,.stance,.workOrder{display:flex;align-items:center;gap:8px;color:#ffefc7;border:1px solid #c39653;background:linear-gradient(#32291deb,#18150ff7);box-shadow:0 3px 12px #0e090961}
+.earthPlan{position:absolute;bottom:14px;left:50%;transform:translateX(-50%);width:max-content;max-width:min(96%,540px);padding:5px 8px;font-size:14px;line-height:1.28}
+.earthPlan b{display:block;color:#ffdb90;font:600 17px Georgia}
+.earthPlan button,.workOrder button,.stance{display:flex;align-items:center;justify-content:center;min-height:38px;min-width:36px}
+.earthPlan .confirmPlan{background:#38603c;color:white;border:1px solid #87b477;padding:0 17px;font-weight:bolder}
+.workOrder,.stance{pointer-events:auto;font-size:14px}
+.workOrder{padding-left:9px;gap:1px}.workOrder button{min-height:34px}
+.stance{padding:0 10px}.stance[aria-pressed=true]{background:#263f54}
+.field .boardMap{overscroll-behavior:contain;touch-action:none;user-select:none;-webkit-user-select:none}
+.deck nav .turnPage{flex:0 0 46px}
+.mainMenu:not(.sub) .actions{gap:8px}
+@media(max-width:720px){
+  .earthPlan{font-size:13px;gap:4px;bottom:7px}.earthPlan button{min-height:42px}
+  .earthPlan b{font-size:15px}.earthPlan .confirmPlan{padding:0 12px}
+  .deck nav button{min-height:32px}.deck nav .turnPage{flex-basis:36px}
+  .stance,.workOrder{font-size:13px}.workOrder button{min-height:32px}
+}

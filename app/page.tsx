@@ -1,6 +1,6 @@
 "use client";
 import {useEffect,useRef,useState,type ReactNode} from 'react';
-import {Swords,Volume2,VolumeX,Maximize,Minimize,ShieldHalf,Copy,Check,BookOpen,X,Play,House,Link2,RotateCcw,Hourglass,LoaderCircle} from 'lucide-react';
+import {Mountain,Swords,Volume2,VolumeX,Maximize,Minimize,ShieldHalf,Copy,Check,BookOpen,X,Play,House,Link2,RotateCcw,Hourglass,LoaderCircle} from 'lucide-react';
 import {Duel,RoomError,server,initial,type Snap,type Session} from '@/game/client';
 import {list,persist,type Saved} from '@/game/saves';
 import {seats,colors,allied,defaults,settings,empty,mine,nations,maps,eras,type Options} from '@/game/core';
@@ -65,8 +65,8 @@ export default function Game(){
   const mini=useRef<HTMLCanvasElement>(null);
   const [lobby,setLobby]=useState<Snap|null>(null),[slot,setSlot]=useState(1);
   const plan=preview?seats(preview):[],shared=plan.findIndex((v,i)=>v===plan[slot]&&lobby?.taken?.[i]);
-  function setup(online:boolean,battle=false){
-    setOpt(o=>settings({...o,layout:online?o.layout||'duel':'duel',mode:battle?'battle':!online&&o.mode==='battle'?'realm':o.mode,size:!battle&&o.mode==='battle'?8:o.size}));blip('tap');setNet(online);setError('');setLayer('setup')}
+  function setup(online:boolean,battle=false,sandbox=false){
+    setOpt(o=>settings({...o,layout:online?o.layout||'duel':'duel',mode:sandbox?'sandbox':battle?'battle':o.mode==='sandbox'||!online&&o.mode==='battle'?'realm':o.mode,size:!battle&&o.mode==='battle'?8:o.size}));blip('tap');setNet(online);setError('');setLayer('setup')}
   function launch(){try{localStorage.setItem('ff:setup4',JSON.stringify(opt))}catch{}if(net)create();else local()}
   const game=useRef<Duel|null>(null),canvas=useRef<HTMLCanvasElement>(null),input=useRef<HTMLInputElement>(null),notice=useRef(0);
   const side=match?.snap?.side??0;
@@ -161,7 +161,7 @@ export default function Game(){
       if(x||y)d.screenEdge={x,y};
     };
     const leave=()=>d.resetPan();
-    window.addEventListener('pointermove',mouse);
+    window.addEventListener('pointermove',mouse);window.addEventListener('blur',leave);
     document.documentElement.addEventListener('pointerleave',leave);
     let id=0;
     let restore=match.view;
@@ -172,16 +172,17 @@ export default function Game(){
       id=requestAnimationFrame(frame);
     };
     id=requestAnimationFrame(frame);
-    return ()=>{clearInterval(timer);window.removeEventListener('pagehide',auto);window.removeEventListener('pointermove',mouse);document.documentElement.removeEventListener('pointerleave',leave);cancelAnimationFrame(id);d.stop();game.current=null}
+    return ()=>{clearInterval(timer);window.removeEventListener('blur',leave);window.removeEventListener('pagehide',auto);window.removeEventListener('pointermove',mouse);document.documentElement.removeEventListener('pointerleave',leave);cancelAnimationFrame(id);d.stop();game.current=null}
   },[match]);
   useEffect(()=>{game.current?.pause(!!layer)},[layer,match]);
   useEffect(()=>{
     function keys(e:KeyboardEvent){
       if(e.key==='Escape'){
-        if(layer)setLayer(null);else game.current?.clear();return;
+        if(layer)setLayer(null);else if(game.current?.ui.tool)game.current.tool(null);else game.current?.clear();return;
       }
       if(view!=='play'||!game.current||layer||hud.winner!==null||e.metaKey||e.altKey||e.repeat)return;
       const d=game.current;
+      if(e.key==='Enter'&&d.ui.plan){e.preventDefault();d.startWorks();return}
       if(e.key.startsWith('Arrow')){d.keys.add(e.key);e.preventDefault();return}
       if(/^[1-5]$/.test(e.key)){
         e.preventDefault();if(e.ctrlKey){d.groups[e.key]=[...d.ui.chosen];notify('Gruppe '+e.key+' gespeichert.')}
@@ -192,7 +193,8 @@ export default function Game(){
       switch(e.key.toLowerCase()){
         case 'a':d.chooseAll();break;
         case 'b':d.selectWorkers();break;
-        case 'f':d.attack();break;
+        case 'f':if(d.g.opt.mode!=='sandbox')d.attack();break;
+        case 't':if(d.g.opt.mode!=='battle')d.tool('level');break;
         case 'n':d.nextTown();break;
         case 'h':d.home();d.selectCastle();break;
         case 'r':d.edge=!d.edge;notify('Randscrollen '+(d.edge?'an':'aus'));break;
@@ -253,6 +255,7 @@ export default function Game(){
           <div className="actions">
             <Plate primary onClick={()=>setup(true)} disabled={busy}>{busy?<LoaderCircle className="spin"/>:<Swords/>}{busy?'Verbinde …':'Online spielen'}</Plate>
             <Plate onClick={()=>setup(false)} disabled={busy}><ShieldHalf/>Gegen KI spielen</Plate>
+            <Plate onClick={()=>setup(false,false,true)} disabled={busy}><Mountain/>Freies Spiel</Plate>
             <Plate onClick={()=>setup(false,true)}><Swords/>Feldschlacht</Plate>
             <Plate onClick={library}><Hourglass/>Welten fortsetzen</Plate>
             <button className="plain" onClick={()=>setLayer('rules')}><BookOpen/>Spielanleitung</button>

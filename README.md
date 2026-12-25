@@ -37,15 +37,26 @@ Eine Farbe steht für ein Reich. Spieler derselben Farbe teilen sich alle Einhei
 
 Wer **3 · Zwei in einem Reich gegen einen** wählt, teilt die blaue Burg mit Platz 2. Platz 3 führt Rot. Verbündete verschiedener Farben haben eigene Kassen und können die Tore des anderen passieren. Wer den Einladungslink kennt, kann einen freien Platz besetzen. Gib ihn nur an deine Mitspieler weiter.
 
+## Gelände gestalten
+
+Im **Freien Spiel** startest du allein, ohne Zeitlimit und mit allen Zeitaltern. In den normalen Partien kannst du auch online gemeinsam die Landschaft verändern. In der reinen Feldschlacht gibt es keine Bauern.
+
+Wähle einen oder mehrere Bauern aus und öffne **Gelände** oder drücke **T**. Wähle eine Tätigkeit, markiere einen Punkt oder die Enden eines Streifens und bestätige mit **Los** oder der Eingabetaste. Ohne eine eigene Auswahl machen sich bis zu drei verfügbare Bauern auf den Weg.
+
+- Mit **Ebnen** bereitest du einen Hang auf Felder vor. Der erste Punkt gibt die Zielhöhe vor.
+- Mit **Anheben** schüttest du einen Wall auf. Mit **Abtragen** senkst du den Boden oder entfernst einen Felsgrat.
+- Auf einem **Weg** bewegen sich auch Gegner schneller. **Roden** schafft Platz und bringt Holz. **Pflanzen** legt ein Holzvorkommen an.
+
 ## Spielen
 
+- Mit **Gegenwehr** verfolgen Soldaten und Bauern ihren Angreifer. Wähle **Halten**, damit sie sich nicht weglocken lassen.
 - Goten bilden Infanterie schneller aus, Perser die Reiterei. Römer können in der Kaserne Legionäre ausbilden und den Schildblock erforschen.
 - In einer **Feldschlacht** stehen pro Reich anfangs 50.400 Fußsoldaten und 10.240 Reiter bereit. Bewegung und Kampf werden für 166 Verbände je Seite berechnet. Wähle die Mitte, einen Flügel oder alle, dann Block, Linie, Keil, Zange oder Ring und ein Ziel. **Angriff** richtet die Formation auf den nächsten Gegner aus. Pfeile, Speere und Angriffe von hinten haben unterschiedliche Wirkung. Bei weniger als fünf Prozent der Anfangsstärke zieht ein Heer ab.
 - Die Hauptburg bietet **Festung** für zähere Mauern und automatische Reparaturen oder **Feldzug** für schnellere Truppen und stärkere Rammböcke. Der erste Entschluss ist kostenlos. Ein Wechsel kostet 150 Gold.
 - Baue Felder auf flachem Boden. Ein Bauer sät und erntet automatisch. Eine Mühle in der Nähe erhöht den Ertrag. Im Gotteshaus ausgebildete Pfarrer heilen Verbündete und begleiten eine gewählte Einheit.
 - **Endlosreich** hat keine Zeitbegrenzung. Wer die gegnerische Hauptstadt besiegt, gewinnt eine Krone. Die Hauptstadt wird wieder aufgebaut und zwei Minuten Waffenruhe beginnen. Dörfer und Forschungen bleiben bestehen. Belagerung und Fahnenkampf sind eigene Spielmodi mit einer Siegbedingung.
 - Die Karten reichen bis 16.720 × 9.410 Welteinheiten. Auf Bergkuppen kann gebaut werden. Gefälle beeinflusst das Lauftempo. Angriffe aus mehr als 25 Höhenpunkten über dem Ziel verursachen 25 % zusätzlichen Schaden.
-- Unter **Bauen** blätterst du mit dem Seitenknopf durch die Gebäude. Setze bei Mauern Start- und Endpunkt. Halte Umschalt gedrückt, um direkt an einer Ecke weiterzubauen. Wähle einen fertigen Mauerabschnitt und dann **Tor einbauen**.
+- Unter **Bauen** blätterst du mit dem Seitenknopf durch die Gebäude. Ziehe Mauern mit der Maus oder tippe Start und Ende an. Eine Mauer kann auch über Fels, Wald und Wasser verlaufen. Gebäude und Kartengrenzen bleiben geschützt. Halte Umschalt gedrückt, um direkt an einer Ecke weiterzubauen. Wähle einen fertigen Mauerabschnitt und dann **Tor einbauen**.
 - Wähle das Ausbildungsgebäude und dann eine Einheit. Ein Rechtsklick setzt den Sammelpunkt. Forschungen und Ausbildung verwenden die jeweilige Produktionsstätte.
 - Ab der Grafschaft kannst du neue Dorfzentren gründen. Ein Markt, eine Kaserne oder ein Gotteshaus erlauben je eine Spezialisierung. Drei und sechs verschiedene Gebäudearten im Umkreis erhöhen die Stufe. Die dritte Stufe schaltet ein örtliches Großprojekt frei.
 
@@ -55,7 +66,7 @@ Wer **3 · Zwei in einem Reich gegen einen** wählt, teilt die blaue Burg mit Pl
 | A / B / F / S | Armee / Bauer / Angriff / Stopp |
 | Maus am Rand oder Pfeiltasten | Karte bewegen |
 | R | Randscrollen umschalten |
-| Mausrad oder + / − | Zoom |
+| Mausrad, zwei Finger oder + / − | Zoom |
 | Strg + 1 bis 5 | Auswahl als Gruppe merken |
 | Umschalt beim Bauen | Mehrfach platzieren |
 | Esc | Aktion abbrechen |

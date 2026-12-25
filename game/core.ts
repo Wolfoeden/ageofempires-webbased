@@ -35,18 +35,19 @@ function dropRealm(g:State,s:Side,reason:string){
   const left=realms(g).filter(v=>!g.p[v].out);
   if(!left.length||left.every(v=>allied(g,v,left[0]))){g.winner=left[0]??g.p.length;g.reason=reason}
 }
-export type Options={layout?:Layout,civ:Civ,map:'furt'|'tal',size:1|2|3|4|5|8|10,minutes:0|5|10|15|20|30,wealth:0|1|2,limit:0|30|50|80|200,peace:0|60|120,ai:0|1|2,mode:'siege'|'flags'|'realm'|'battle',fog:boolean};
+export type Options={layout?:Layout,civ:Civ,map:'furt'|'tal',size:1|2|3|4|5|8|10,minutes:0|5|10|15|20|30,wealth:0|1|2,limit:0|30|50|80|200,peace:0|60|120,ai:0|1|2,mode:'siege'|'flags'|'realm'|'battle'|'sandbox',fog:boolean};
 export const defaults:Options={civ:'goten',map:'tal',size:8,minutes:0,wealth:1,limit:0,peace:0,ai:1,mode:'realm',fog:false};
 export const names=['Klein','Groß','Riesig','Gigantisch','Kontinent','','','Großreich','','Weltreich'],eras=['','Siedlung','Grafschaft','Königreich','Kaiserreich'];
 export const levels=['Leicht','Normal','Schwer'],stocks=['Knapp','Normal','Reich'];
 export const maps={furt:'Zwillingsfurt',tal:'Goldtal'};
 export function settings(raw:Partial<Options>={}):Options{
   const c={...defaults};
-  const lists={civ:['goten','perser','rom'],map:['furt','tal'],size:[1,2,3,4,5,8,10],minutes:[0,5,10,15,20,30],wealth:[0,1,2],limit:[0,30,50,80,200],peace:[0,60,120],ai:[0,1,2],mode:['siege','flags','realm','battle'],fog:[true,false]};
+  const lists={civ:['goten','perser','rom'],map:['furt','tal'],size:[1,2,3,4,5,8,10],minutes:[0,5,10,15,20,30],wealth:[0,1,2],limit:[0,30,50,80,200],peace:[0,60,120],ai:[0,1,2],mode:['siege','flags','realm','battle','sandbox'],fog:[true,false]};
   for(const k of Object.keys(lists) as (keyof typeof lists)[])if((lists[k] as unknown[]).includes(raw?.[k]))Object.assign(c,{[k]:raw[k]});
   if(typeof raw?.layout==="string"&&Object.hasOwn(layouts,raw.layout))c.layout=raw.layout;
   if(seats(c).some(s=>s>=2)&&c.size===1)c.size=2;
   if(c.mode==='battle')Object.assign(c,{size:1,map:'tal',fog:false,minutes:0,peace:0,limit:0});
+  if(c.mode==='sandbox')Object.assign(c,{minutes:0,limit:0,peace:0,layout:'duel',wealth:2});
   if(c.mode==='realm')c.minutes=0;
   return c;
 }
@@ -82,7 +83,7 @@ export const needs:Partial<Record<Item,Building>>={guard:'barracks',bow:'range',
 export const ages:Partial<Record<Item,number>>={age3:2,age4:3,horse:2,stable:2,market:2,forge:2,iron:2,tools:2,ram:3,works:3,mail:3,shaft:2,drill:2,fletching:2,breeding:2,masonry:3,siege:3,elite:4,crossbow:4,cavalry:4,rotation:3,town:2,fort:3,church:2,thane:3,rider:3,medicine:2,schools:3,buttress:3,guild:2,escort:3,fealty:4,mounted:4,legion:2,priest:2,testudo:3,pastoral:2,irrigation:2};
 const st=(life:number,speed=0,range=0,damage=0,delay=0,r=16)=>({life,speed,range,damage,delay,r});
 export const stats={
- worker:st(58,10),guard:st(130,9,38,19,10),bow:st(72,8,198,15,13),spear:st(106,9,55,14,11),horse:st(180,16,43,23,10,22),ram:st(320,6,46,74,18,24),
+ worker:st(58,10,37,11,8),guard:st(130,9,38,19,10),bow:st(72,8,198,15,13),spear:st(106,9,55,14,11),horse:st(180,16,43,23,10,22),ram:st(320,6,46,74,18,24),
  tower:st(510,0,255,24,11,45),house:st(280,0,0,0,0,50),mill:st(350,0,0,0,0,58),barracks:st(520,0,0,0,0,65),stable:st(430,0,0,0,0,62),forge:st(450,0,0,0,0,58),
  range:st(430,0,0,0,0,60),works:st(500,0,0,0,0,64),wood:st(300,0,0,0,0,51),mine:st(310,0,0,0,0,52),market:st(440,0,0,0,0,62),farm:st(230,0,0,0,0,55),
  fort:st(1600,0,335,37,9,83),town:st(920,0,195,14,14,77),church:st(600,0,0,0,0,61),wall:st(480,0,0,0,0,20),gate:st(650,0,0,0,0,24),thane:st(245,9,42,26,10,19),rider:st(138,15,175,18,12,22),legion:st(182,9,44,21,10,16),priest:st(82,9),field:st(160,0,0,0,0,50)
@@ -90,23 +91,23 @@ export const stats={
 export const building=(k:string):k is Building=>houses.includes(k as Building);
 export const tech=(k:string):k is Tech=>upgrades.includes(k as Tech);
 export const military=(k:string):k is Soldier=>soldiers.includes(k as Soldier);
-export type Entity=Point&{id:number,side:Side,kind:Kind,hp:number,goal:Point|null,focus:number,march:boolean,face:number,walk:boolean,cd:number,last:number,shot:Point|null,job:number,site:number,left:number,lane:number,rally?:Point|null,via?:Point|null,born?:number,district?:District,monument?:boolean,axis?:number,plot?:number,crop?:number,follow?:number,healed?:number,formation?:Formation,route?:Point[],wing?:number,heading?:number,hold?:boolean};
+export type Entity=Point&{id:number,side:Side,kind:Kind,hp:number,goal:Point|null,focus:number,march:boolean,face:number,walk:boolean,cd:number,last:number,shot:Point|null,job:number,site:number,left:number,lane:number,rally?:Point|null,via?:Point|null,born?:number,district?:District,monument?:boolean,axis?:number,plot?:number,crop?:number,follow?:number,healed?:number,formation?:Formation,route?:Point[],wing?:number,heading?:number,hold?:boolean,retort?:number};
 export type Task={id:number,total:number,kind:Mobile|Tech,left:number,base:number};
 export type Player={out?:boolean,attacker?:Side,doctrine?:'warden'|'campaign',civ:Civ,crowns?:number,hp:number,stock:number[],age:number,tech:Tech[],queue:Task[],score:number,kills:number,cd:number,last:number,shot:Point|null,rally:Point|null};
-export type Node=Point&{item:number,rich:boolean};
+export type Node=Point&{item:number,rich:boolean,felled?:boolean,planted?:number};
 export type Flag=Point&{owner:number,control:number,challenger?:number};
-export type State={seed?:number,truce?:number,opt:Options,land:Land[],w:number,h:number,t:number,next:number,p:Player[],units:Entity[],nodes:Node[],flags:Flag[],winner:number|null,reason:string};
+export type State={earth?:Earth,seed?:number,truce?:number,opt:Options,land:Land[],w:number,h:number,t:number,next:number,p:Player[],units:Entity[],nodes:Node[],flags:Flag[],winner:number|null,reason:string};
 export type District='trade'|'bastion'|'shrine';
 export const districts={trade:'Handelsort',bastion:'Grenzfeste',shrine:'Stiftsort'};
 export const canTrain=(b:Building,k:Item)=>needs[k]===b||b==='town'&&k==='worker';
 export const civItem=(civ:Civ,k:Item)=>k==='rider'||k==='mounted'?civ==='perser':k==='thane'||k==='fealty'?civ==='goten':k==='legion'||k==='testudo'?civ==='rom':true;
 export const title=(k:Item,civ:Civ)=>k==='church'&&civ!=='goten'?civ==='rom'?'Tempel':'Heiligtum':labels[k];
-export type Order={op:'gate',id:number}|{op:'doctrine',kind:'warden'|'campaign'}|{op:'tend',id:number,ids:number[]}|{op:'heal',id:number,ids:number[]}|{op:'monument',base:number}|{op:'district',base:number,kind:District}|{op:'wall',a:Point,b:Point}|{op:'remove',id:number}|{op:'buy',kind:Item,base?:number}|({op:'build',kind:Building,ids?:number[]}&Point)|{op:'send',ids:number[],x:number,y:number,attack:boolean,focus?:number,formation?:Formation,angle?:number}|{op:'work',ids:number[],node:number}|{op:'stop',ids:number[]}|{op:'rally',at:Point|null,base?:number}|{op:'cancel',id:number}|{op:'trade',item:number,sell:boolean}|{op:'giveup'};
+export type Order={op:'stance',ids:number[],hold:boolean}|({op:'shape',ids:number[]}&Stroke)|{op:'recall',id:number}|{op:'gate',id:number}|{op:'doctrine',kind:'warden'|'campaign'}|{op:'tend',id:number,ids:number[]}|{op:'heal',id:number,ids:number[]}|{op:'monument',base:number}|{op:'district',base:number,kind:District}|{op:'wall',a:Point,b:Point}|{op:'remove',id:number}|{op:'buy',kind:Item,base?:number}|({op:'build',kind:Building,ids?:number[]}&Point)|{op:'send',ids:number[],x:number,y:number,attack:boolean,focus?:number,formation?:Formation,angle?:number}|{op:'work',ids:number[],node:number}|{op:'stop',ids:number[]}|{op:'rally',at:Point|null,base?:number}|{op:'cancel',id:number}|{op:'trade',item:number,sell:boolean}|{op:'giveup'};
 export function keep(g:State,s:number){const x=(g.opt.map==='furt'?265:205)*g.opt.size;return {x:s%2?g.w-x:x,y:g.h*(g.p.length>2?s>=2?.74:.26:.5)}}
 export const mid=(g:State)=>g.w/2;
 export const maxHP=(p:Player)=>BASE+(p.age>=3?500:0)+(p.age>=4?650:0);
 export const end=(g:State)=>g.opt.minutes?g.opt.minutes*600:Infinity;
-export const peace=(g:State)=>g.t<Math.max(g.opt.peace*10,g.truce||0);
+export const peace=(g:State)=>g.opt.mode==='sandbox'||g.t<Math.max(g.opt.peace*10,g.truce||0);
 export const troops=(g:State,s:number)=>g.units.filter(u=>u.side===s&&military(u.kind)&&u.hp>0);
 export const mine=(g:State,s:number)=>g.units.filter(u=>u.side===s&&u.hp>0);
 export const room=(g:State,s:number)=>!g.opt.limit?Infinity:Math.min(g.opt.limit,16+mine(g,s).filter(u=>u.kind==='house'&&!u.left).length*8);
@@ -125,7 +126,7 @@ export function footprint(k:Building){
   }
   return cells;
 }
-export type Land=Point&{type:0|1|2|3,r:number,flip:boolean};
+export type Land=Point&{quarried?:boolean,type:0|1|2|3,r:number,flip:boolean};
 export const terrainNames=['Gebirge','Felsgrat','Anhöhe','See'];
 const inside=(a:Point,z:Land,pad=0)=>((a.x-z.x)/(z.r+pad))**2+((a.y-z.y)/(z.r*(z.type===2?.46:.49)+pad))**2<1;
 // Sample a continuous height field in world space. Keep the vertical derivative
@@ -135,7 +136,7 @@ type Relief={nx:number,ny:number,z:Float32Array,stone:Float32Array};
 const meshCache=new WeakMap<State,Relief>();
 let lastMesh:{key:string,data:Relief}|undefined;
 const ease=(t:number)=>{t=fit(t,0,1);return t*t*(3-2*t)};
-export function relief(g:State):Relief{
+function bedrock(g:State):Relief{
   let mesh=meshCache.get(g);if(mesh)return mesh;
   const key=g.seed+'-'+g.w+'-'+g.opt.map+'-'+g.opt.mode+'-'+g.p.length;
   if(g.seed!=null&&lastMesh?.key===key){meshCache.set(g,lastMesh.data);return lastMesh.data}
@@ -201,7 +202,7 @@ export function ground(g:State,a:Point){
   return {x:a.x,y:(lo+hi)/2};
 }
 export const high=(g:State,a:Point)=>height(g,a)>58;
-export const solid=(g:State,a:Point,pad=0)=>g.land.find(z=>(z.type===1||z.type===3)&&inside(a,z,pad));
+export const solid=(g:State,a:Point,pad=0)=>g.land.find(z=>!z.quarried&&(z.type===1||z.type===3)&&inside(a,z,pad));
 function landscape(g:State,seed:number){
   const random=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296};
   const b=keep(g,0),m=mid(g),size=g.opt.size;
@@ -286,7 +287,7 @@ export function economy(g:State,s:number){
     if(u.kind==='farm')rate[0]+=2+2*(+close('mill',u))+(tech.includes('rotation')?2:0);
   }
   for(const u of g.units)if(u.side===s&&u.kind==='worker'&&!u.site&&u.job>=0){
-    const a=g.nodes[u.job],i=a.item;count[i]++;
+    const a=g.nodes[u.job];if(a.felled)continue;const i=a.item;count[i]++;
     if(dist(a,u)<93)rate[i]+=2+Number(tech.includes('tools'))+Number(a.rich)
       +Number(tech.includes(i===0?'plow':i===1?'saw':'shaft'))+Number(i>0&&close(i===1?'wood':'mine',a));
   }
@@ -302,7 +303,11 @@ export function empty(opt:Partial<Options>={},seed=3719):State{
   if(o.mode==='battle'){deploy(g);return g}
   g.flags=[.27,.71].map(f=>({x:g.w/2,y:g.h*f,owner:-1,control:0}));
   landscape(g,seed);
+  if(o.mode==='sandbox'){
+    g.p[0].age=4;g.p[0].hp=maxHP(g.p[0]);g.p[0].stock.fill(3000);g.p[1].out=true;g.p[1].hp=0;
+  }
   for(const s of realms(g)){
+    if(g.p[s].out)continue;
     for(const k of ['guard','guard','bow'] as const)spawn(g,s,k);
     for(const item of [0,0,0,1,1,2,3]){const v=spawn(g,s,'worker');assign(g,v,s*4+item);Object.assign(v,v.goal);v.goal=null}
   }
@@ -320,8 +325,9 @@ function aim(g:State,u:Entity,a:Point,march=false){
   if(Math.abs(x-mid(g))<77)u.lane=+(y>g.h/2);
 }
 function assign(g:State,u:Entity,job:number){
-  u.plot=0;u.route=[];
+  u.plot=0;u.route=[];u.retort=0;
   const a=g.nodes[job],r=(u.id*2.4);
+  if(a.felled){u.job=-1;u.goal=null;return}
   u.job=job;u.site=0;aim(g,u,{x:a.x+Math.cos(r)*47,y:a.y+Math.sin(r)*33+13});
 }
 export const barrierKind=(k:string)=>k==='wall'||k==='gate';
@@ -379,16 +385,16 @@ export function place(g:State,kind:Building,a:Point){
   const radius=stats[kind].r;
   if(!barrierKind(kind)){
     const z=height(g,a);
-    if(kind==='field'&&z>52)return 'Wähle flaches Ackerland im Tal.';
+    if(kind==='field'&&z>52&&!prepared(g,a))return 'Wähle flaches Ackerland im Tal.';
     for(const [x,y] of [[radius,0],[0,radius],[-radius,0],[0,-radius]]){
       if(Math.abs(height(g,{x:a.x+x,y:a.y+y})-z)>radius*(kind==='field'?.21:.71))return 'Zu steil. Wähle eine Kuppe oder Terrasse.';
     }
   }
   if(a.x<radius+30||a.x>g.w-radius-30||a.y<radius+68||a.y>g.h-radius-55)return 'Zu nah am Kartenrand.';
-  if(g.opt.map==='furt'&&Math.abs(a.x-mid(g))<radius+75)return 'Fluss und Brücken müssen frei bleiben.';
+  if(!barrierKind(kind)&&g.opt.map==='furt'&&Math.abs(a.x-mid(g))<radius+75)return 'Fluss und Brücken müssen frei bleiben.';
   const z=solid(g,a,radius);
-  if(z)return terrainNames[z.type]+' · Hier ist kein Baugrund.';
-  if(realms(g).some(s=>dist(keep(g,s),a)<radius+127))return 'Hier steht schon die Burg.';
+  if(z&&!barrierKind(kind))return terrainNames[z.type]+' · Hier ist kein Baugrund.';
+  if(realms(g).some(s=>!g.p[s].out&&dist(keep(g,s),a)<radius+127))return 'Hier steht schon die Burg.';
   for(const u of g.units)if(building(u.kind)&&dist(a,u)<166){
     if(barrierKind(kind)&&barrierKind(u.kind)){
       if(dist(a,u)<20)return 'Hier steht schon eine Mauer.';
@@ -398,7 +404,9 @@ export function place(g:State,kind:Building,a:Point){
     const tiles=footprint(u.kind);
     if(dist(a,u)<radius+stats[u.kind].r+9||footprint(kind).some(f=>tiles.some(t=>a.x+f.x===u.x+t.x&&a.y+f.y===u.y+t.y)))return 'Hier steht schon ein Gebäude.';
   }
-  if(g.flags.some(f=>dist(f,a)<radius+72)||g.nodes.some(n=>dist(n,a)<radius+53))return 'Halte Vorkommen und Fahnen frei.';
+  if(g.earth?.sites.some(j=>segmentDistance(a,j)<radius+digWidth(j.kind)))return 'Hier arbeiten gerade Bauern.';
+  if(barrierKind(kind))return '';
+  if(g.flags.some(f=>dist(f,a)<radius+72)||g.nodes.some(n=>!n.felled&&dist(n,a)<radius+53))return 'Halte Vorkommen und Fahnen frei.';
   return '';
 }
 export function producer(g:State,s:Side,k:Item){
@@ -440,7 +448,23 @@ export function order(g:State,s:Side,c:Order):string{
   const p=g.p[s];const bad='Ungültiger Befehl.';
   if(p.out)return 'Dein Reich ist ausgeschieden.';
   if(c.op==='giveup'){dropRealm(g,s,'Aufgabe');return ''}
+  if(c.op==='stance'){
+    if(typeof c.hold!=='boolean'||!Array.isArray(c.ids))return bad;
+    const ids=new Set(c.ids),units=mine(g,s).filter(u=>ids.has(u.id)&&(military(u.kind)||u.kind==='worker'));
+    if(!units.length)return bad;
+    for(const u of units){
+      u.hold=c.hold;
+      if(u.hold){u.retort=0;if(military(u.kind)){u.focus=0;u.march=false;u.route=[];u.goal=null}}
+    }
+    return '';
+  }
   if(g.opt.mode==='battle'&&c.op!=='send'&&c.op!=='stop')return bad;
+  if(c.op==='shape')return beginWorks(g,s,c);
+  if(c.op==='recall'){
+    const j=g.earth?.sites.find(a=>a.id===c.id&&a.side===s);
+    if(!j)return 'Diese Baustelle ist nicht mehr aktiv.';
+    endWorks(g,j,false);return '';
+  }
   if(c.op==='monument'){
     const t=g.units.find(v=>v.side===s&&v.id===c.base);
     if(!t)return bad;
@@ -480,7 +504,7 @@ export function order(g:State,s:Side,c:Order):string{
     for(const at of line){
       const site=spawn(g,s,'wall',at);site.left=times.wall*10;site.hp=96;site.axis=at.axis;
       const builder=free.shift();
-      if(builder){builder.site=site.id;aim(g,builder,at)}
+      if(builder)startBuild(g,builder,site)
     }
     p.stock[3]-=line.length*12;return '';
   }
@@ -512,7 +536,7 @@ export function order(g:State,s:Side,c:Order):string{
       const builder=list.find(u=>Array.isArray(c.ids)&&c.ids.includes(u.id)&&(k!=="field"||!u.plot))||list[0];
       if(!builder)return 'Kein Bauer verfügbar.';
       const site=spawn(g,s,c.kind,a);site.left=times[k]*10;site.hp=Math.ceil(stats[k as Building].life*.2);
-      builder.site=site.id;aim(g,builder,a);pay(p,k);return '';
+      startBuild(g,builder,site);pay(p,k);return '';
     }
     const base=c.base??producer(g,s,k);
     if(base!==0?!g.units.some(v=>v.id===base&&v.side===s&&building(v.kind)&&canTrain(v.kind,k)&&!v.left&&v.hp):!!needs[k])return 'Wähle das passende Gebäude.';
@@ -538,12 +562,12 @@ export function order(g:State,s:Side,c:Order):string{
     return '';
   }
   if(c.op==='work'){
-    if(!Number.isInteger(c.node)||!g.nodes[c.node])return bad;
+    if(!Number.isInteger(c.node)||!g.nodes[c.node]||g.nodes[c.node].felled)return bad;
     const workers=list.filter(v=>v.kind==='worker');
     if(!workers.length)return 'Wähle zuerst Bauern aus.';
     workers.forEach(u=>assign(g,u,c.node));return '';
   }
-  if(c.op==='stop'){for(const v of list){v.goal=null;v.march=false;v.focus=0;v.job=-1;v.follow=0;v.route=[];v.plot=0;v.hold=true}return ''}
+  if(c.op==='stop'){for(const v of list){v.goal=null;v.march=false;v.focus=0;v.job=-1;v.follow=0;v.route=[];v.plot=0;v.retort=0;v.hold=true}return ''}
   if(c.op==='send'&&point(c)){
     const focus=g.units.find(v=>!allied(g,v.side,s)&&v.id===c.focus);
     if(c.formation!==undefined&&!formations.includes(c.formation))return bad;
@@ -553,7 +577,7 @@ export function order(g:State,s:Side,c:Order):string{
     const form=c.formation||'block';
     const plan=formationPlan(g,list,c,form,c.angle);
     for(const {v,at,route} of plan){
-      v.follow=0;v.plot=0;v.hold=false;v.formation=form;
+      v.follow=0;v.plot=0;v.retort=0;v.hold=false;v.formation=form;
       const march=!!c.attack||assault||!!focus||form==='pincer';
       if(battle){
         v.route=[...route,at].map(p=>confine(g,p));v.goal=v.route.shift()!;v.march=march;
@@ -587,8 +611,8 @@ function obstacles(g:State){
   const found=rockCache.get(g);
   if(found&&found.tick===g.t)return found.items;
   const items:Rock[]=[];
-  for(const z of g.land)if(z.type===1||z.type===3)items.push({x:z.x,y:z.y,rx:z.r+6,ry:z.r*.49+6});
-  for(const s of realms(g))items.push({...keep(g,s),rx:115,ry:115});
+  for(const z of g.land)if(!z.quarried&&(z.type===1||z.type===3))items.push({x:z.x,y:z.y,rx:z.r+6,ry:z.r*.49+6});
+  for(const s of realms(g))if(!g.p[s].out)items.push({...keep(g,s),rx:115,ry:115});
   for(const b of g.units)if(building(b.kind)&&b.kind!=='field'&&!(barrierKind(b.kind)&&b.left))items.push({gate:b.kind==='gate'?b.side:undefined,x:b.x,y:b.y,rx:stats[b.kind].r+11,ry:stats[b.kind].r+11});
   rockCache.set(g,{tick:g.t,items});return items;
 }
@@ -597,7 +621,10 @@ function obstacles(g:State){
 function detour(g:State,u:Entity,end:Point):Point{
   const rocks=obstacles(g);
   const contains=(a:Point,z:Rock)=>((a.x-z.x)/z.rx)**2+((a.y-z.y)/z.ry)**2<=1;
-  const active=rocks.filter(z=>z.gate===undefined||!allied(g,z.gate,u.side));
+  // Use a moving local horizon. A march across a continent should not run
+  // a complete visibility search to the opposite map edge for every unit.
+  const length=dist(u,end),bound=length>1850?1060:Math.min(1900,length+380);
+  const active=rocks.filter(z=>Math.abs(z.x-u.x)<bound+z.rx&&Math.abs(z.y-u.y)<bound+z.ry&&(z.gate===undefined||!allied(g,z.gate,u.side)));
   const barrier=(a:Point,b:Point)=>{
     let hit:Rock|undefined,near=Infinity;
     for(const z of active){
@@ -614,7 +641,8 @@ function detour(g:State,u:Entity,end:Point):Point{
   const open:Step[]=[{a:u,cost:0,weight:0}],seen=new Map<Point,number>(),corners=new Map<Rock,Point[]>();
   const lo=g.opt.map==='furt'&&u.x>mid(g)?mid(g)+78:37;
   const hi=g.opt.map==='furt'&&u.x<mid(g)?mid(g)-78:g.w-37;
-  while(open.length){
+  let budget=180;
+  while(open.length&&budget--){
     let idx=0;
     for(let i=1;i<open.length;i++)if(open[i].weight<open[idx].weight)idx=i;
     const cur=open.splice(idx,1)[0],a=cur.a;
@@ -623,7 +651,10 @@ function detour(g:State,u:Entity,end:Point):Point{
     if(!z)return cur.first||end;
     const options=new Set<Rock>([z]);
     // Corners of adjacent obstacles let a party skirt a whole mountain chain.
-    for(const other of active)if(Math.hypot((z.x-other.x)/(z.rx+other.rx+44),(z.y-other.y)/(z.ry+other.ry+44))<1)options.add(other);
+    for(const other of active){
+      const dx=z.x-other.x,dy=z.y-other.y,rx=z.rx+other.rx+44,ry=z.ry+other.ry+44;
+      if(Math.abs(dx)<rx&&Math.abs(dy)<ry&&dx*dx/(rx*rx)+dy*dy/(ry*ry)<1)options.add(other);
+    }
     for(const l of options){
       if(!corners.has(l)){
         const list:Point[]=[];
@@ -664,7 +695,7 @@ function move(g:State,u:Entity,a:Point){
   const turn=detour(g,u,target);
   u.via=turn===target?null:turn;x=turn.x;y=turn.y;
   const rise=(height(g,{x:u.x+(x-u.x)*Math.min(1,14/(dist(u,{x,y})||1)),y:u.y+(y-u.y)*Math.min(1,14/(dist(u,{x,y})||1))})-height(g,u))/14;
-  const speed=stats[u.kind].speed*(g.p[u.side].doctrine==='campaign'&&military(u.kind)?1.16:1)*fit(1-rise*.52,.56,1.14)*(u.kind==='horse'&&g.p[u.side].tech.includes('breeding')?1.25:1);
+  const speed=stats[u.kind].speed*surfaceSpeed(g,u)*(g.p[u.side].doctrine==='campaign'&&military(u.kind)?1.16:1)*fit(1-rise*.52,.56,1.14)*(u.kind==='horse'&&g.p[u.side].tech.includes('breeding')?1.25:1);
   const d=Math.hypot(x-u.x,y-u.y),k=Math.min(speed/(d||1),1);
   if(Math.abs(x-u.x)>0.5)u.face=Math.sign(x-u.x);
   const next={x:u.x+k*(x-u.x),y:u.y+k*(y-u.y)};
@@ -700,7 +731,13 @@ function hit(g:State,s:Side,at:Entity|Player,target:Entity|Player,where:Point){
   if(!('side' in target))target.attacker=s;
   const shield='kind' in target&&target.kind==='legion'&&target.formation==='block'&&g.p[defender].tech.includes('testudo')&&['bow','rider','tower','fort','castle'].includes(k)?.5:1;
   target.hp=Math.max(0,target.hp-Math.round(shield*damage(g,k,s,'kind' in target?target.kind:'castle',defender)*('monument' in at&&at.monument&&at.district==='bastion'?3:1)*('kind' in at&&height(g,at)-height(g,where)>25?1.25:1)));
-  if(!target.hp&&'kind' in target)g.p[s].kills++;
+  if('kind' in target){
+    if(!target.hp)g.p[s].kills++;
+    else if(!target.hold&&(military(target.kind)||target.kind==='worker')&&!target.retort){
+      target.retort='kind' in at?at.id:-s-1;
+      target.via=null;
+    }
+  }
 }
 function production(g:State,s:Side){
   const p=g.p[s],busy=new Set<number>();
@@ -729,7 +766,7 @@ function production(g:State,s:Side){
       }
       const u=spawn(g,s,k,at),rally=b?b.rally:p.rally;u.born=g.t;
       if(rally){
-        const index=g.nodes.findIndex(n=>dist(n,rally)<78);
+        const index=g.nodes.findIndex(n=>!n.felled&&dist(n,rally)<78);
         if(k==='worker'&&index>=0)assign(g,u,index);
         else aim(g,u,rally,true);
       }else if(k==='worker'){
@@ -739,7 +776,7 @@ function production(g:State,s:Side){
         let index=4*s+wanted;
         if(b){
           let best=Infinity;
-          g.nodes.forEach((v,i)=>{const weight=dist(b,v)*(v.item===wanted?.38:1);if(weight<best){best=weight;index=i}});
+          g.nodes.forEach((v,i)=>{if(v.felled)return;const weight=dist(b,v)*(v.item===wanted?.38:1);if(weight<best){best=weight;index=i}});
         }
         assign(g,u,index);
       }
@@ -759,24 +796,55 @@ function production(g:State,s:Side){
     if(!g.units.some(u=>u.side===s&&u.kind==='worker'))p.stock[0]+=2;
   }
 }
+// Spans over water and stone are built from shore. A worker need never
+// walk onto an impassable tile or teleport across a river.
+function startBuild(g:State,u:Entity,site:Entity){
+  u.site=site.id;
+  const bank=barrierKind(site.kind)&&g.opt.map==='furt'&&Math.abs(site.x-mid(g))<99;
+  aim(g,u,bank?{x:mid(g)+(u.x<mid(g)?-113:113),y:site.y}:site);
+}
 function work(g:State,u:Entity){
+  const dig=g.earth?.sites.find(j=>j.id===u.site);
+  if(dig){digWork(g,u,dig);return}
   const a=g.units.find(b=>b.id===u.site);
   if(!a||!a.hp||!a.left){
     u.site=0;u.goal=null;if(u.job>=0)assign(g,u,u.job);return;
   }
-  if(dist(a,u)>stats[a.kind].r+19){move(g,u,u.goal||a);return}
-  u.goal=null;a.left--;
+  const span=barrierKind(a.kind);
+  const reach=span?55:stats[a.kind].r+19;
+  if(dist(span&&u.goal?u.goal:a,u)>reach){move(g,u,u.goal||a);return}
+  if(!span)u.goal=null;
+  a.left--;
   const total=times[a.kind]*10,life=stats[a.kind].life;
   a.hp=Math.min(life,a.hp+Math.floor((a.left+1)*life*.8/total)-Math.floor(a.left*life*.8/total));
   if(!a.left){
     u.site=0;
+    u.goal=null;
     if(a.kind==='field'){u.job=-1;u.plot=a.id;aim(g,u,a)}
     else if(u.job>=0)assign(g,u,u.job);
     else if(u.plot){const field=g.units.find(v=>v.id===u.plot);if(field)aim(g,u,field)}
   }
 }
+// Self-defence interrupts an order without throwing away the destination, job or formation.
+function retaliate(g:State,u:Entity){
+  const id=u.retort!;
+  const castle=id<0?(-id-1) as Side:null;
+  const foe=castle===null?g.units.find(v=>v.id===id&&v.hp):g.p[castle];
+  const point=castle===null?foe as Entity:keep(g,castle);
+  if(!foe||foe.hp<=0||peace(g)||u.hold){
+    u.retort=0;u.via=null;
+    if(u.kind==='worker'&&!u.site&&u.job>=0)assign(g,u,u.job);
+    return false;
+  }
+  const range=stats[u.kind].range+(u.kind==='bow'&&g.p[u.side].tech.includes('fletching')?45:0)+(u.kind==='rider'&&g.p[u.side].tech.includes('mounted')?55:0);
+  const reach=castle!==null?102:'kind' in foe&&building(foe.kind)?stats[foe.kind].r:0;
+  if(dist(u,point)<=range+reach){u.face=Math.sign(point.x-u.x)||1;hit(g,u.side,u,foe,point)}
+  else move(g,u,point);
+  return true;
+}
 function combat(g:State,u:Entity){
   const s=u.side,st=stats[u.kind],opp=rival(g,s,u),base=keep(g,opp),mobile=st.speed>0;
+  if(u.retort&&retaliate(g,u))return;
   if(u.kind==='worker'){
     if(u.site)work(g,u);
     else if(u.plot){
@@ -821,6 +889,7 @@ function combat(g:State,u:Entity){
     const direct=u.focus===v.id,isHouse=building(v.kind);
     if(!direct&&Math.abs(v.x-u.x)>radius+70)continue;
     const d=dist(u,v)-(isHouse?stats[v.kind].r:0);
+    if(u.hold&&d>range)continue;
     if(!direct&&(d>radius||ram&&!isHouse&&u.goal))continue;
     const weight=direct?-10000:d+(!ram&&isHouse?50:0);
     if(weight<priority){target=v;near=d;priority=weight}
@@ -833,7 +902,7 @@ function combat(g:State,u:Entity){
   else if(u.goal){if(dist(u,u.goal)>15)move(g,u,u.goal);else u.goal=null}
 }
 function separate(g:State){
-  const midX=mid(g),bases=realms(g).map(s=>keep(g,s));
+  const midX=mid(g),bases=realms(g).filter(s=>!g.p[s].out).map(s=>keep(g,s));
   // Local crowd checks keep far-away armies independent at high population.
   const cells=new Map<number,Entity[]>(),large=g.units.length>80;
   const cell=(p:Point)=>Math.floor(p.x/128)+Math.floor(p.y/128)*1024;
@@ -926,7 +995,12 @@ export function tick(g:State){
   }
   if(g.t%10===0)for(const a of g.units)if(a.left&&!g.units.some(u=>u.site===a.id)){
     const b=mine(g,a.side).filter(u=>u.kind==='worker'&&!u.site).sort((v,w)=>dist(v,a)-dist(w,a))[0];
-    if(b){b.site=a.id;aim(g,b,a)}
+    if(b)startBuild(g,b,a)
+  }
+  if(g.earth?.sites.length)for(const j of g.earth.sites){
+    if(j.work>=j.total)endWorks(g,j,true);
+    else if(!g.units.some(u=>u.site===j.id))endWorks(g,j,false);
+    else if(g.t-j.last>260)endWorks(g,j,false);
   }
   separate(g);flags(g);
   for(const s of realms(g))if(!g.p[s].hp&&!g.p[s].out){
@@ -950,7 +1024,7 @@ export function tick(g:State){
 }
 export function advance(g:State,t:number){while(g.t<t&&g.winner===null)tick(g)}
 export function bot(g:State){
-  if(g.t%10||g.t<20||g.winner!==null)return;
+  if(g.opt.mode==='sandbox'||g.t%10||g.t<20||g.winner!==null)return;
   if(g.opt.mode==='battle'){battleBot(g);return}
   const sec=g.t/10,p=g.p[1],level=g.opt.ai,own=mine(g,1),army=troops(g,1),home=keep(g,1);
   const count=(kind:Kind)=>own.filter(u=>u.kind===kind).length;
@@ -1081,7 +1155,7 @@ function deploy(g:State){
         const kind=wing?'horse':j>=5?'bow':j===1?'spear':civ==='rom'?'legion':civ==='goten'?'thane':'guard';
         const u=spawn(g,s,kind,{x:g.w/2+wing*486+(i-(cols-1)/2)*38,y:cy+sign*((j-(rows-1)/2)*38-(wing?40:0))});
         if(s>=2){const y=u.x-g.w/2;u.x=g.w/2-sign*790-(u.y-cy);u.y=g.h/2+y}
-        u.wing=wing;u.heading=s>=2?(sign===1?0:Math.PI):-sign*Math.PI/2;u.hp=wing?256:400;u.hold=true;
+        u.wing=wing;u.heading=s>=2?(sign===1?0:Math.PI):-sign*Math.PI/2;u.hp=wing?256:400;u.hold=false;
       }
     }
   }
@@ -1114,9 +1188,14 @@ function battleTick(g:State){
       if(d<near){enemy=b;near=d}
     }
     if(!enemy)continue;
+    if(v.retort&&!v.hold){
+      const attacker=forces[v.side].find(u=>u.id===v.retort);
+      if(!attacker)v.retort=0;
+      else if(near>range*range){enemy=attacker;near=(enemy.x-v.x)**2+(enemy.y-v.y)**2}
+    }
     near=Math.sqrt(near);
     const bypass=!!v.route?.length;
-    const locked=near<=range&&(!v.goal||v.march&&!bypass||near<31);
+    const locked=near<=range&&(v.retort||!v.goal||v.march&&!bypass||near<31);
     if(locked){
       if(v.cd<=0){
         const full=horse?256:400;
@@ -1126,13 +1205,15 @@ function battleTick(g:State){
         const counter=v.kind==='spear'&&mounted(enemy)?2:horse&&enemy.kind==='bow'?2:1;
         const guard=enemy.formation==='block'&&enemy.kind==='legion'&&!rear?.65:1;
         const damage=Math.ceil(force*counter*guard*(rear?1.65:1));
+        if(!enemy.hold&&!enemy.retort)enemy.retort=v.id;
         losses.set(enemy,{damage:(losses.get(enemy)?.damage||0)+damage,side:v.side});
         v.cd=archer?17:9;v.last=g.t;v.shot={x:enemy.x,y:enemy.y};
       }
       continue;
     }
     let target:Point|null=v.goal;
-    if(!bypass&&v.march&&near<range+93)target=enemy;
+    if(v.retort&&!v.hold)target=enemy;
+    else if(!bypass&&v.march&&near<range+93)target=enemy;
     else if(!target&&!v.hold&&v.march)target=enemy;
     if(!target)continue;
     const d=dist(v,target),step=Math.min(d,horse?6.2:3.1);
@@ -1160,4 +1241,188 @@ function battleTick(g:State){
   }
   for(const v of g.units){v.x=fit(v.x,25,g.w-25);v.y=fit(v.y,25,g.h-25)}
   if(losses.size)for(const s of realms(g))if(!g.p[s].out&&armyStrength(g,s).total<3032)dropRealm(g,s,'Das geschlagene Heer zieht sich zurück.');
+}
+
+// Earthworks use the same height samples as picking, movement, building and combat.
+// Only changed samples live in the save. The cached natural mesh stays immutable.
+export const toolshed=['level','raise','cut','road','clear','plant'] as const;
+export type Tool=typeof toolshed[number];
+export const toolLabel={level:'Ebnen',raise:'Anheben',cut:'Abtragen',road:'Weg',clear:'Roden',plant:'Pflanzen'};
+export const toolGuide={
+  level:'Ersten Punkt als Höhe wählen, dann die Fläche aufziehen.',
+  raise:'Eine Kuppe aufschütten oder einen langen Erdwall ziehen.',
+  cut:'Boden absenken. Einen Felsgrat mittig markieren, um ihn abzubauen.',
+  road:'Anfang und Ende setzen. Auf dem Weg läuft jeder 35 % schneller.',
+  clear:'Wald auswählen. Die Bauern gewinnen Holz und schaffen Baugrund.',
+  plant:'Eine freie Stelle aufforsten. Der Wald liefert Holz.'
+};
+export type Stroke={kind:Tool,a:Point,b:Point};
+type Change=[number,number,number];
+export type Worksite=Stroke&{id:number,side:Side,work:number,total:number,last:number,stage:number,delta:Change[],node?:number,rock?:number};
+type Earth={sites:Worksite[],patch:Record<number,number>,roads:Stroke[],revision:number};
+const changedMesh=new WeakMap<State,Relief>();
+function copyMesh(g:State){
+  const base=bedrock(g),m={...base,z:base.z.slice(),stone:base.stone.slice()};
+  if(g.earth)for(const key in g.earth.patch){
+    m.z[+key]=g.earth.patch[key];m.stone[+key]=0;
+  }
+  changedMesh.set(g,m);return m;
+}
+export function relief(g:State){
+  if(!g.earth?.revision)return bedrock(g);
+  return changedMesh.get(g)||copyMesh(g);
+}
+function prepared(g:State,a:Point){
+  return g.earth?.patch[Math.round(a.x/STEP)+Math.round(a.y/STEP)*relief(g).nx]!==undefined;
+}
+export function along({a,b}:Stroke,f:number){return {x:a.x+(b.x-a.x)*f,y:a.y+(b.y-a.y)*f}}
+export function segmentDistance(p:Point,{a,b}:Stroke){
+  const x=b.x-a.x,y=b.y-a.y;
+  const f=fit(((p.x-a.x)*x+(p.y-a.y)*y)/(x*x+y*y||1),0,1);
+  return Math.hypot(p.x-a.x-x*f,p.y-a.y-y*f);
+}
+export const digWidth=(k:Tool)=>k==='level'?120:k==='road'?17:k==='raise'?76:k==='cut'?69:65;
+export function surfaceSpeed(g:State,p:Point){
+  return g.earth?.roads.some(r=>segmentDistance(p,r)<23)?1.35:1;
+}
+const soloTool=(k:Tool)=>k==='plant'||k==='clear';
+export function stroke(g:State,kind:Tool,start:Point,end=start):Stroke{
+  let a=snap(start),b=snap(end);
+  if(kind==='clear'){
+    const n=g.nodes.find(v=>v.item===1&&!v.felled&&dist(start,v)<96);
+    if(n)a={x:n.x,y:n.y};
+  }
+  if(kind==='cut'){
+    const ridge=g.land.find(v=>v.type===1&&!v.quarried&&inside(start,v,0));
+    if(ridge){a={x:ridge.x,y:ridge.y};b=a}
+  }
+  return {kind,a,b:soloTool(kind)?a:b};
+}
+export function crew(g:State,s:Side,ids:number[],a:Point){
+  const candidates=g.units.filter(u=>u.hp&&u.kind==='worker'&&u.side===s&&!u.site);
+  const picked=ids.length?candidates.filter(u=>ids.includes(u.id)):[];
+  if(picked.length)return picked;
+  if(ids.some(id=>g.units.some(u=>u.id===id&&u.side===s&&u.kind==='worker')))return [];
+  return candidates.sort((v,w)=>Number(!!v.plot)-Number(!!w.plot)||dist(a,v)-dist(a,w)).slice(0,3);
+}
+export function checkWorks(g:State,s:Side,r:Stroke){
+  const {kind,a,b}=r,w=digWidth(kind);
+  if(dist(a,b)>960)return 'Bitte in kürzere Abschnitte teilen.';
+  if([a,b].some(v=>v.x<58||v.x>g.w-58||v.y<80||v.y>g.h-65))return 'Zu nah am Kartenrand.';
+  if(kind==='clear'&&!g.nodes.some(n=>n.item===1&&!n.felled&&dist(a,n)<1))return 'Markiere einen Wald.';
+  if(kind==='plant'&&g.nodes.some(n=>!n.felled&&dist(n,a)<135))return 'Zu nah an einem anderen Vorkommen.';
+  if(kind==='road'&&dist(a,b)<35)return 'Setze noch das Wegende.';
+  if(g.opt.map==='furt'&&Math.min(a.x,b.x)<mid(g)+78&&Math.max(a.x,b.x)>mid(g)-78)return 'Fluss und Brücken bleiben frei.';
+  for(const t of realms(g)){
+    if(g.p[t].out)continue;
+    if(segmentDistance(keep(g,t),r)<(allied(g,s,t)?kind==='road'?110:134:340))return 'Zu nah an der Hauptburg.';
+  }
+  if(g.units.some(v=>building(v.kind)&&v.hp&&segmentDistance(v,r)<stats[v.kind].r+(kind==='road'?0:kind==='plant'?55:18)))return 'Eine Bebauung liegt im Weg.';
+  if(g.earth?.sites.some(v=>[a,b].some(p=>segmentDistance(p,v)<digWidth(v.kind)+w)||[v.a,v.b].some(p=>segmentDistance(p,r)<w+digWidth(v.kind))))return 'Hier wird schon gearbeitet.';
+  for(let n=0,count=Math.max(1,Math.ceil(dist(a,b)/20));n<=count;n++){
+    const p=along(r,n/count),z=solid(g,p,3);
+    if(z&&!(z.type===1&&kind==='cut'&&dist(z,a)<1))return z.type===1?'Trage zuerst den Felsgrat ab.':'Hier liegt ein See.';
+    if(g.opt.fog&&dist(p,keep(g,s))>535&&!mine(g,s).some(v=>dist(v,p)<(v.kind==='tower'?450:310)))return 'Erkunde die Stelle zuerst.';
+  }
+  return '';
+}
+export function workTime(r:Stroke){
+  const length=dist(r.a,r.b);
+  return Math.ceil(({level:65,raise:82,cut:72,road:30,clear:65,plant:48})[r.kind]+length*(r.kind==='road'?.19:.36));
+}
+// Bound the vertical gradient on both sides of each column. Locked samples at
+// foundations and shorelines stay put even when the planned surface is high.
+function contour(g:State,r:Stroke,rock?:number){
+  const m=relief(g),{a,b,kind}=r,changes:Change[]=[];
+  if(kind==='road'||soloTool(kind))return changes;
+  const base=Math.round(height(g,a));
+  const inner=rock!==undefined?g.land[rock].r+16:digWidth(kind),radius=inner+148;
+  const y0=Math.max(1,Math.floor((Math.min(a.y,b.y)-radius)/STEP)),y1=Math.min(m.ny-2,Math.ceil((Math.max(a.y,b.y)+radius)/STEP));
+  const x0=Math.max(1,Math.floor((Math.min(a.x,b.x)-radius)/STEP)),x1=Math.min(m.nx-2,Math.ceil((Math.max(a.x,b.x)+radius)/STEP));
+  const locked=g.units.filter(u=>building(u.kind)&&segmentDistance(u,r)<radius+140);
+  const water=g.land.filter(l=>l.type===3&&segmentDistance(l,r)<radius+l.r+80);
+  const castles=realms(g).filter(t=>!g.p[t].out).map(t=>keep(g,t));
+  for(let x=x0;x<=x1;x++){
+    const src:number[]=[],dst:number[]=[],frozen:boolean[]=[];
+    for(let y=y0-1;y<=y1+1;y++){
+      const n=y*m.nx+x,p={x:x*STEP,y:y*STEP},z=m.z[n],d=segmentDistance(p,r);
+      const fixed=y<y0||y>y1||d>=radius||castles.some(v=>dist(v,p)<137)||
+        locked.some(v=>dist(v,p)<stats[v.kind].r+34)||water.some(v=>inside(p,v,40))||
+        g.opt.map==='furt'&&Math.abs(p.x-mid(g))<88;
+      const target=kind==='level'?base:kind==='raise'?Math.min(155,Math.max(z+63,base+62)):rock!==undefined?12:Math.max(0,z-66);
+      src.push(z);frozen.push(fixed);
+      dst.push(fixed?z:z+(target-z)*ease((radius-d)/148));
+    }
+    const last=dst.length-1,up=STEP*.69,down=STEP*.78;
+    // Keep an interval reachable from the next locked vertex.
+    let anchor=last;
+    for(let i=last-1;i>0;i--){
+      if(frozen[i])anchor=i;
+      else dst[i]=fit(dst[i],src[anchor]-up*(anchor-i),src[anchor]+down*(anchor-i));
+    }
+    for(let i=1;i<last;i++){
+      if(frozen[i])continue;
+      dst[i]=fit(dst[i],dst[i-1]-down,dst[i-1]+up);
+      const n=(y0+i-1)*m.nx+x;
+      if(Math.abs(dst[i]-src[i])>.001||m.stone[n]>.01)changes.push([n,src[i],Math.fround(dst[i])]);
+    }
+  }
+  return changes;
+}
+function beginWorks(g:State,s:Side,c:Extract<Order,{op:'shape'}>){
+  if(!toolshed.includes(c.kind)||!point(c.a)||!point(c.b)||!Array.isArray(c.ids))return 'Unbekannter Geländeauftrag.';
+  const r=stroke(g,c.kind,c.a,c.b),msg=checkWorks(g,s,r);
+  if(msg)return msg;
+  const list=crew(g,s,c.ids,r.a);
+  if(!list.length)return 'Kein freier Bauer. Wähle andere Bauern aus.';
+  const z=solid(g,r.a),rock=r.kind==='cut'&&z?.type===1?g.land.indexOf(z):undefined;
+  const delta=contour(g,r,rock);
+  if(!delta.length&&!soloTool(r.kind)&&r.kind!=='road'&&rock===undefined)return 'Hier ist die gewünschte Höhe schon erreicht.';
+  const earth=g.earth??={sites:[],patch:{},roads:[],revision:0};
+  if(delta.length&&earth.sites.length){
+    const cells=new Set(delta.map(d=>d[0]));
+    if(earth.sites.some(j=>j.delta.some(d=>cells.has(d[0]))))return 'Die Böschungen überlappen sich. Warte auf die erste Baustelle.';
+  }
+  const j:Worksite={...r,id:g.next++,side:s,delta,work:0,total:workTime(r),last:g.t,stage:0,rock};
+  if(j.kind==='clear')j.node=g.nodes.findIndex(n=>!n.felled&&n.item===1&&dist(j.a,n)<1);
+  earth.sites.push(j);
+  for(const v of list){v.site=j.id;aim(g,v,r.a)}
+  return '';
+}
+function endWorks(g:State,j:Worksite,done:boolean){
+  if(done){
+    if(j.kind==='road')g.earth!.roads.push({kind:'road',a:j.a,b:j.b});
+    if(j.rock!==undefined){g.earth!.revision++;g.land[j.rock].quarried=true;rockCache.delete(g);g.p[j.side].stock[3]+=55}
+    if(j.kind==='clear'&&j.node!==undefined){
+      g.nodes[j.node].felled=true;g.earth!.revision++;
+      for(const u of g.units)if(u.job===j.node){u.job=-1;if(!u.site)u.goal=null}
+      g.p[j.side].stock[1]+=60;
+    }
+    if(j.kind==='plant')g.nodes.push({...j.a,item:1,rich:false,planted:g.t});
+  }
+  g.earth!.sites=g.earth!.sites.filter(v=>v!==j);
+  for(const u of g.units)if(u.site===j.id){
+    u.site=0;u.goal=null;
+    if(u.job>=0)assign(g,u,u.job);
+    else if(u.plot){const field=g.units.find(v=>v.id===u.plot);if(field)aim(g,u,field)}
+  }
+}
+function digWork(g:State,u:Entity,j:Worksite){
+  const f=j.work/j.total;
+  const at=along(j,f),angle=u.id*2.39+f*3;
+  const point=passable(g,{x:at.x+Math.cos(angle)*25,y:at.y+Math.sin(angle)*19});
+  u.goal=point;
+  const d=dist(u,point);
+  if(d>10)move(g,u,point);
+  if(d>46){if(u.walk)j.last=g.t;return}
+  j.last=g.t;j.work=Math.min(j.total,j.work+1);
+  const stage=Math.floor(j.work*16/j.total);
+  if(stage===j.stage||!j.delta.length)return;
+  j.stage=stage;
+  const m=changedMesh.get(g)||copyMesh(g),e=g.earth!;
+  for(const [n,from,to] of j.delta){
+    const z=Math.fround(from+(to-from)*stage/16);
+    e.patch[n]=m.z[n]=z;m.stone[n]=0;
+  }
+  e.revision++;
 }

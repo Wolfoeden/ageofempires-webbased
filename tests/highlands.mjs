@@ -136,3 +136,19 @@ assert.equal(ui.ui.chosen.length,3);
 ui.form('line');ui.release({x:v.x+223,y:v.y+40},false,false);
 assert.ok(C.troops(ui.g,0).every(u=>u.goal&&u.formation==='line'));
 console.log('PASS: touch on wings, group selection, pincer attack and field movement');
+
+{
+ ui.g=empty({mode:'sandbox',size:4});ui.clear();ui.clock=500;
+ Object.assign(ui.cam,{x:190,y:230,w:900,h:600,scale:1});
+ ui.selectWorkers();assert.equal(ui.ui.workersTab,true);ui.tool('level');
+ const touch=(pointerId,clientX)=>({pointerId,isPrimary:pointerId===1,clientX,clientY:290,pointerType:'touch',button:0});
+ el.onpointerdown(touch(1,270));el.onpointerdown(touch(2,570));
+ el.onpointermove(touch(2,720));el.onpointerup(touch(2,720));el.onpointerup(touch(1,270));
+ assert.equal(ui.cam.scale,1.5);assert.equal(ui.ui.plan,null);assert.equal(ui.dragging,false);
+ const home=C.keep(ui.g,0),a={x:home.x+244,y:home.y+431},b={x:home.x+436,y:home.y+431};
+ ui.release(a,false,false);ui.release(b,false,false);
+ assert.equal(ui.ui.plan.kind,'level');assert.ok(C.dist(ui.ui.plan.a,ui.ui.plan.b)>150);
+ ui.startWorks();assert.equal(ui.g.earth.sites.length,1);assert.equal(ui.ui.tool,null);
+ assert.equal(ui.g.units.filter(v=>v.site).length,1);
+ console.log('PASS: pinch zoom without accidental work order, selected worker levels a strip');
+}

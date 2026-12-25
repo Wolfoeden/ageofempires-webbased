@@ -159,3 +159,25 @@ for(const layout of Object.keys(core.layouts)){
   assert.ok(!(await request(players[0],'sync')).g.p[0].out);
 }
 console.log('PASS: all nine layouts, simultaneous seats and independent order counters, privacy and shared presence');
+
+{
+ room=uid();
+ await request(blue,'create',{opt:{mode:'realm',layout:'joint',size:4}});
+ await request(other,'join',{slot:1});await request(red,'join',{slot:2});
+ now+=3700;
+ const {g}=await request(other,'sync'),home=core.keep(g,0);
+ const pt=core.snap({x:home.x+244,y:home.y+431}),before=core.height(g,pt);
+ const result=await request(other,'order',{seq:1,cmd:{op:'shape',kind:'raise',a:pt,b:pt,ids:[]}});
+ assert.ok(!result.note,result.note);assert.ok(result.g.earth.sites.length);
+ let world;
+ for(let i=0;i<20;i++){
+   now+=1900;
+   world=(await request(blue,'sync')).g;
+   const rival=(await request(red,'sync')).g;
+   assert.deepEqual(rival.earth,world.earth);
+   if(!world.earth.sites.length)break;
+ }
+ assert.equal(world.earth.sites.length,0);assert.ok(core.height(world,pt)>before+50);
+ assert.deepEqual((await request(other,'sync')).g.earth,world.earth);
+ console.log('PASS: teammate orders earthwork, all three players see the same finished hill');
+}
