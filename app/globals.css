@@ -426,3 +426,4 @@ canvas{display:block;touch-action:none;cursor:crosshair}
   .deck nav button{min-height:32px}.deck nav .turnPage{flex-basis:36px}
   .stance,.workOrder{font-size:13px}.workOrder button{min-height:32px}
 }
+.actions .valleyLink{color:#ffdc91;margin-top:0;text-underline-offset:4px}.actions .valleyLink+.plain{margin-top:-6px}

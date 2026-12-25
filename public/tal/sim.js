@@ -1,0 +1,249 @@
+import {sin,cos,hypot,sqrt,abs,min,max,PI,atan2,floor,round,rng,clamp,smooth,ground,walkH,radius,plain,bridge,shore,distance,fortR,segment,roadDist} from './world.js'
+export const tools={
+ wall:{name:'Mauer',cost:{stone:5}},house:{name:'Haus',cost:{wood:35,stone:10}},field:{name:'Feld',cost:{wood:18}},tower:{name:'Wachturm',cost:{wood:20,stone:46}},
+ raise:{name:'Anheben',cost:{}},cut:{name:'Abtragen',cost:{}},level:{name:'Ebnen',cost:{}},clear:{name:'Roden',cost:{}}
+}
+export const names={worker:'Bauer',knight:'Ritter',mill:'Windmühle',keep:'Falkenfurt',stall:'Marktstand',wood:'Wald',stone:'Steinbruch',well:'Dorfbrunnen',church:'Kirche',...Object.fromEntries(Object.entries(tools).map(([k,v])=>[k,v.name]))}
+export const lookup=(g,id)=>g.buildings.find(o=>o.id===id)||g.sites.find(o=>o.id===id)||g.trees.find(o=>o.id===id&&!o.cut)
+const M=137,half=68,cells=M*M,grid=new WeakMap()
+const ix=(x,z)=>clamp(round(x)+half,0,M-1)+clamp(round(z)+half,0,M-1)*M
+const point=k=>plain(k%M-half,floor(k/M)-half)
+function navigation(g){
+ let v=grid.get(g)
+ if(!v){
+   const land=new Uint8Array(cells),cost=new Float32Array(cells)
+   for(let i=0;i<cells;i++){
+    const {x,z}=point(i)
+    land[i]=!bridge(x,z)&&(shore(x,z)<.49||fortR(x,z)<10.3&&!(z>-6&&abs(x+11)<2.2))
+    cost[i]=roadDist(x,z)<.35?.78:1
+   }
+   grid.set(g,v={land,cost,rev:-1})
+ }
+ if(v.rev!==g.rev){
+   v.rev=g.rev;v.closed=v.land.slice()
+   for(const b of g.buildings)if(!['field','keep'].includes(b.kind)){
+     const r=b.kind==='wall'?(b.w*.5+.42):radius[b.kind]+.16
+     for(let i=floor(b.x-r);i<=b.x+r;i++)for(let j=floor(b.z-r);j<=b.z+r;j++)
+      if(hypot(i-b.x,j-b.z)<r)v.closed[ix(i,j)]=1
+   }
+ }
+ return v
+}
+function nearest(v,p,limit=9){
+ const start=ix(p.x,p.z)
+ if(!v.closed[start])return start
+ let k=-1,best=limit+.1
+ for(let x=round(p.x)-limit;x<=p.x+limit;x++)for(let z=round(p.z)-limit;z<=p.z+limit;z++){
+   const j=ix(x,z)
+   if(!v.closed[j]){
+     const d=hypot(x-p.x,z-p.z);if(d<best){best=d;k=j}
+   }
+ }
+ return k
+}
+// Weighted A* with diagonal clearance and straightening between visible waypoints.
+const dirs=[-1,1,-M,M,-M-1,-M+1,M-1,M+1]
+function lineClear(v,a,b){
+ const n=Math.ceil(distance(a,b)*2)
+ for(let i=1;i<n;i++)if(v.closed[ix(a.x+(b.x-a.x)*i/n,a.z+(b.z-a.z)*i/n)])return false
+ return true
+}
+export function route(g,u,target){
+ const v=navigation(g),from=nearest(v,u),to=nearest(v,target)
+ if(from<0||to<0)return null
+ const finish=point(to)
+ if(lineClear(v,u,finish))return [finish]
+ const open=[from],dist=new Float32Array(cells).fill(1e6),prev=new Int32Array(cells),seen=new Uint8Array(cells),score=new Float32Array(cells)
+ dist[from]=0
+ while(open.length){
+  let k=0
+  for(let i=1;i<open.length;i++)if(score[open[i]]<score[open[k]])k=i
+  const p=open[k];open[k]=open[open.length-1];open.pop()
+  if(p===to){
+   const path=[]
+   for(let n=p;n!==from;n=prev[n])path.push(point(n))
+   const result=[]
+   let a=u
+   for(let i=path.length-1;i>=0;i--){
+     while(i>0&&lineClear(v,a,path[i-1]))i--
+     result.push(a=path[i])
+   }
+   return result
+  }
+  seen[p]=1
+  for(let j=0;j<dirs.length;j++){
+    const q=p+dirs[j]
+    if(q<0||q>=cells||v.closed[q]||seen[q]||abs(p%M-q%M)>1)continue
+    if(j>=4&&(v.closed[p+dirs[j%2]]||v.closed[p+(j<6?-M:M)]))continue
+    const d=dist[p]+v.cost[q]*(j<4?1:1.415)
+    if(d>=dist[q])continue
+    if(dist[q]===1e6)open.push(q)
+    prev[q]=p;dist[q]=d;score[q]=d+.79*hypot(q%M-to%M,floor(q/M)-floor(to/M))
+  }
+ }
+ return null
+}
+function go(g,u,target){
+ const path=route(g,u,target)
+ if(!path)return false
+ u.path=path;u.rev=g.rev;return true
+}
+export function command(g,ids,p,site=null,formation='line'){
+ const list=g.folk.filter(u=>ids.includes(u.id)&&!u.task)
+ let count=0
+ list.forEach((u,i)=>{
+   const w=formation==='line'?min(8,list.length):Math.ceil(sqrt(list.length))
+   const lx=i%w-(min(w,list.length-floor(i/w)*w)-1)*.5
+   const goal=site?site:formation==='wedge'?plain(p.x+(i%2?1:-1)*Math.ceil(i*.5)*1.34,p.z+Math.ceil(i*.5)*1.34):plain(p.x+1.23*lx,p.z+1.28*floor(i/w))
+   if(site&&u.kind!=='worker'||!go(g,u,goal))return
+   if(u.load)g.stock[u.load]+=u.amount
+   u.load=null;u.job=site?.id||null;u.timer=site?1.64:0;count++
+ })
+ return count
+}
+export function plan(g,kind,a,b=a){
+ const len=distance(a,b),n=kind==='wall'?max(1,Math.ceil(len/1.82)):1
+ const parts=[],cost={}
+ for(const [k,v] of Object.entries(tools[kind].cost))cost[k]=v*n
+ const out={kind,a,b,parts,cost,error:''}
+ const fail=txt=>{out.error=txt;return out}
+ if(!kind||!Number.isFinite(len)||n>48)return fail('Wähle einen kürzeren Abschnitt.')
+ const earth=['level','raise','cut'].includes(kind)
+ let target
+ if(kind==='clear'){
+  target=g.trees.find(o=>!o.cut&&distance(o,a)<1.46)
+  if(!target)return fail('Wähle einen Baum aus.')
+  out.target=target.id
+ }
+ for(let i=0;i<n;i++){
+   const t=(i+.5)/n
+   parts.push({x:a.x+(b.x-a.x)*t,z:a.z+(b.z-a.z)*t,kind,w:len/n||1.8,a:len?atan2(a.z-b.z,b.x-a.x):.22})
+ }
+ for(const p of parts){
+   if(abs(p.x)>65||abs(p.z)>65)return fail('Zu nah am Talrand.')
+   if(bridge(p.x,p.z))return fail('Die Brücke muss begehbar bleiben.')
+   const r=earth?3.1:kind==='wall'?.52:kind==='clear'?0:radius[kind]
+   if(!['wall','clear'].includes(kind)&&shore(p.x,p.z)<r+.4)return fail('Halte Abstand zum Ufer.')
+   if(kind!=='clear'){
+    if(g.buildings.some(o=>distance(p,o)<radius[o.kind]+r-(o.kind==='wall'&&kind==='wall'?.95:0)))return fail('Hier steht schon ein Bauwerk.')
+    if(kind!=='wall'&&!earth&&g.trees.some(o=>!o.cut&&distance(o,p)<r+.44))return fail('Rode erst die Bäume.')
+    if(!earth&&kind!=='wall'){
+     const heights=[[r,0],[-r,0],[0,r],[0,-r],[0,0]].map(([x,z])=>ground(g,p.x+x,p.z+z))
+     if(max(...heights)-min(...heights)>1.25)return fail('Der Hang ist zu steil. Ebne ihn zuerst.')
+    }
+   }
+   if(g.jobs.some(j=>j.parts.some(q=>distance(p,q)<(radius[j.kind]||2)+r)))return fail('Hier wird schon gearbeitet.')
+ }
+ for(const k in cost)if(cost[k]>g.stock[k])return fail('Zu wenig '+(k==='wood'?'Holz':'Stein')+'.')
+ return out
+}
+export function start(g,work,ids=[]){
+ if(work.error)return work.error
+ const {kind,a,b,parts,cost}=work
+ const selected=g.folk.filter(u=>u.kind==='worker'&&ids.includes(u.id))
+ const hands=(selected.length?selected:g.folk.filter(u=>u.kind==='worker')).filter(u=>!u.task).sort((l,r)=>distance(l,a)-distance(r,a))
+ const id=g.next++,crew=[]
+ for(const u of hands){
+  const spot=parts[min(parts.length-1,crew.length)]
+  const offset=crew.length*2.39
+  const to=parts.length===1?plain(spot.x+sin(offset)*1.15,spot.z+cos(offset)*1.15):spot
+  const path=route(g,u,to)
+  if(!path||kind!=='wall'&&distance(path.at(-1),spot)>3.2)continue
+  u.path=path;u.rev=g.rev
+  u.task=id;crew.push(u.id)
+  if(crew.length>=min(5,parts.length+2))break
+ }
+ if(!crew.length)return 'Kein freier Bauer kann diese Stelle erreichen.'
+ for(const k in cost)g.stock[k]-=cost[k]
+ g.jobs.push({...work,id,crew,done:0,total:kind==='wall'?2.15*parts.length:kind==='house'||kind==='tower'?16:8})
+ return ''
+}
+function end(g,j,ok){
+ g.jobs=g.jobs.filter(o=>o!==j)
+ if(ok){
+   const {kind,a}=j
+   if(kind==='clear'){
+    const o=lookup(g,j.target);if(o)o.cut=true
+    g.stock.wood+=32
+   }else if(['level','raise','cut'].includes(kind)){
+    g.edits.push({kind,x:a.x,z:a.z,y:ground(g,a.x,a.z),dy:kind==='raise'?1.72:-1.72})
+   }else{
+    for(const p of j.parts){
+      g.buildings.push({...p,id:g.next++})
+      if(kind==='wall')for(const o of g.trees)if(!o.cut&&distance(o,p)<1.25)o.cut=true
+    }
+   }
+   g.rev++
+ }else for(const k in j.cost)g.stock[k]+=j.cost[k]
+ for(const u of g.folk)if(u.task===j.id){
+    u.task=null;u.path=[]
+    if(j.kind==='field'&&ok&&u.id===j.crew[0])u.job=g.buildings.at(-1).id
+    u.timer=0
+ }
+}
+export function cancel(g,id){const j=g.jobs.find(v=>v.id===id);if(j)end(g,j,false)}
+export function recruit(g,kind){
+ const price=kind==='worker'?35:65
+ if(g.stock.food<price)return 'Zu wenig Nahrung.'
+ if(kind==='knight'&&g.stock.stone<10)return 'Zu wenig Stein.'
+ g.stock.food-=price;if(kind==='knight')g.stock.stone-=10
+ const id=g.next++;g.folk.push({id,kind,x:-11,z:-4,angle:0,path:[],timer:0,walk:0,task:null,job:null,load:null})
+ command(g,[id],plain(-9+(id%4),2));return ''
+}
+function walk(g,u,dt){
+ const p=u.path[0],d=distance(u,p)
+ if(!d){u.path.shift();return}
+ const slope=clamp((walkH(g,p.x,p.z)-walkH(g,u.x,u.z))/d,0,1.3)
+ const speed=(u.kind==='knight'?3.76:2.73)*(roadDist(u.x,u.z)<.25?1.26:1)/(1+.58*slope)
+ const f=min(1,speed*dt/d)
+ u.angle=atan2(p.x-u.x,p.z-u.z)
+ u.walk+=f*d*3.18;u.x+=(p.x-u.x)*f;u.z+=(p.z-u.z)*f
+ if(f===1)u.path.shift()
+}
+export function step(g,dt){
+ g.time+=dt
+ for(const u of g.folk){
+   if(u.path.length){
+     if(u.rev!==g.rev){const end=u.path.at(-1);u.path=route(g,u,end)||[];u.rev=g.rev}
+     if(u.path.length){walk(g,u,dt);continue}
+   }
+   if(u.task){
+    const j=g.jobs.find(j=>j.id===u.task)
+    if(!j){u.task=null;continue}
+    const k=min(j.parts.length-1,floor(j.done/j.total*j.parts.length)),p=j.parts[k]
+    if(distance(u,p)>3.2&&j.kind!=='wall'&&u.working===j.id)continue
+    if(u.at!==k||u.working!==j.id){
+      u.at=k;u.working=j.id
+      if(distance(u,p)>2.6&&go(g,u,p))continue
+    }
+    u.angle=atan2(p.x-u.x,p.z-u.z);j.done+=dt
+    continue
+   }
+   if(!u.job&&!u.load)continue
+   if(u.load){
+     const barn={x:-.6,z:5.7}
+     if(distance(u,barn)>2.4){if(!go(g,u,barn))u.load=null;continue}
+     g.stock[u.load]+=u.amount;u.load=null;u.timer=0
+   }
+   const o=lookup(g,u.job)
+   if(!o){u.job=null;continue}
+   u.timer-=dt
+   if(u.timer<=0){
+    const d=distance(u,o)
+    if(d>(o.kind==='field'?3.3:2.35)){
+      const a=u.id*2.39,r=o.kind==='field'?2:1.15
+      const approach=route(g,u,plain(o.x+sin(a)*r,o.z+cos(a)*r))
+      const path=approach&&distance(approach.at(-1),o)<(o.kind==='field'?3.3:2.35)?approach:route(g,u,o)
+      if(!path||distance(path.at(-1),o)>3.3)u.job=null
+      else u.path=path
+      u.timer=0;continue
+    }
+    u.angle=atan2(o.x-u.x,o.z-u.z)
+    if(u.timer< -1.72){
+     u.load=o.kind==='field'?'food':o.kind;u.amount=u.load==='food'?6:u.load==='wood'?5:4
+     u.timer=0
+    }
+   }
+ }
+ for(const j of g.jobs.slice())if(j.done>=j.total)end(g,j,true)
+}

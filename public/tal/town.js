@@ -1,0 +1,237 @@
+import {sin,cos,hypot,sqrt,abs,min,max,PI,atan2,floor,round,rng,clamp,walkH,ground,deck} from './world.js'
+import {Mesh,rgb,mix,tint,stone,ash,cream,dark,oak,black,iron,gilt,blue,red,slate} from './mesh.js'
+const brick=rgb(0xb05932),chalk=rgb(0xefe1c0),tiles=[0xa44423,0xa5522b,0x823c24,0xbe6431,0x733b29,0x965137].map(rgb)
+function roof(m,x,y,z,w,h,d,c){
+ const n=max(4,round(h*3.4))
+ m.mat=2
+ for(let k=0;k<n;k++){
+   const r=(1-k/n)*w
+   m.box(x,y+k*h/n,z,r,h/n+.035,d,tint(c,.93+.09*sin(k*7.7)),max(0,r-w/n-.084))
+ }
+ m.box(x,y+h-.04,z,.2,.16,d+.05,tint(c,1.24));m.mat=0
+}
+function door(m,x,y,z,w,h,gate=false){
+ m.box(x,y,z,w+.32,h+.11,.12,dark);m.box(x,y,z+.08,w,h,.14,gate?black:oak)
+ for(let i=0;i<6;i++)m.box(x+w*(i/6-.43),y,z+.16,.035,h,.04,dark)
+ for(const i of [.22,.72])m.box(x,y+i*h,z+.17,w,.087,.05,black)
+ m.box(x,y,z+.18,.073,h,.05,dark)
+}
+function windowPane(m,x,y,z,w=.56,h=.86){
+ m.box(x,y-.07,z,w+.19,h+.14,.105,oak);m.box(x,y,z+.06,w,h,.08,black)
+ m.box(x,y,z+.105,.056,h,.05,stone);m.box(x,y+h*.54,z+.105,w,.045,.05,stone)
+ m.box(x,y-.1,z+.13,w+.28,.08,.23,ash)
+}
+function spire(m,x,y,z,r,h,col){
+ m.mat=2
+ m.tube(x,y,z,r,.16,r,12,tint(col,.71))
+ m.tube(x,y+.13,z,r,h*.24,r*.62,12,col)
+ m.tube(x,y+.12+h*.24,z,r*.65,h*.76,.055,12,tint(col,1.16))
+ m.mat=0;m.tube(x,y+h,z,.105,.36,.065,6,gilt)
+}
+function drum(m,x,y,z,r,h,cap=true){
+ m.mat=1
+ const n=12
+ m.tube(x,y-1.6,z,r*1.14,2.4,r,n,ash);m.tube(x,y+.76,z,r,h-.76,r,n,stone)
+ for(const l of [.95,h-1.1,h-.56])m.tube(x,y+l,z,r*1.06,.14,r*1.06,n,stone)
+ m.tube(x,y+h-.62,z,r,.57,r*1.13,n,stone)
+ m.tube(x,y+h-.05,z,r*1.12,.25,r*1.12,n,chalk)
+ m.mat=0
+ for(let i=0;i<n;i++){
+   const a=2*PI*(i+.5)/n,u=sin(a)*r,v=cos(a)*r
+   if(i%2===0)m.box(x+u*.955,y+h-2.7,z+v*.955,.23,1,.23,black)
+   if(i%2)m.box(x+u*.957,y+h-4.45,z+v*.957,.17,.72,.17,dark)
+   if(!cap)m.box(x+u,y+h+.18,z+v,.46,.64,.46,stone)
+   m.box(x+u,y+h-.91,z+v,.28,.59,.28,ash)
+ }
+ if(cap)spire(m,x,y+h+.17,z,r*1.33,r*2.35,slate)
+}
+function wall(m,x,y,z,w,h,ramp=0){
+ m.mat=1
+ m.box(x,y-2,z,w,h+1.85,1.07,stone)
+ m.box(x,y+h-.62,z,w,.16,1.22,ash)
+ m.box(x,y+h-.18,z,w,.22,1.28,cream)
+ m.mat=0
+ const n=max(1,round(w/1.26))
+ for(let i=0;i<n;i++){
+   const s=x+w*((i+.5)/n-.5)
+   m.box(s,y+h,z,w*.53/n,.67,1.12,stone);m.box(s,y+h+.62,z,w*.56/n,.09,1.16,chalk)
+   if(!(i%2))m.box(s,y+h-1.74,z+.54,.11,.73,.02,dark)
+ }
+}
+function castle(m){
+ const {x,y,z}=m
+ for(const sign of [-1,1]){
+   wall(m,sign*3.5,0,4.35,4.7,3.55)
+   m.at(x+sign*5.58,y,z,PI/2);wall(m,0,0,0,9,3.7);m.at(x,y,z)
+ }
+ wall(m,0,0,-4.25,11,4)
+ m.mat=1;m.box(0,2.48,4.31,2.64,1.66,1.12,stone)
+ m.box(0,3.96,4.34,3,.32,1.4,chalk);m.mat=0
+ for(let j=-1;j<2;j++)m.box(j,4.21,4.32,.52,.62,1.17,stone)
+ door(m,0,-.4,4.4,2.3,3,true)
+ for(let i=0;i<=10;i++){
+   const a=i/10*PI;m.box(1.13*cos(a),1.68+.98*sin(a),4.94,.39,.39,.27,chalk)
+ }
+ for(const i of [-1,1]){
+   drum(m,5.4*i,-.26,4.18,1.37,5.71,i===-1)
+   drum(m,5.45*i,-.26,-4.15,1.52,6.1,i===1)
+   drum(m,1.96*i,.05,4.5,.87,4.71,false)
+ }
+ m.mat=1
+ m.box(0,0,-.68,6.92,7.23,5.54,stone)
+ m.box(0,4.8,-.68,7.1,.24,5.8,chalk)
+ m.box(0,6.84,-.68,7.35,.47,5.94,cream)
+ roof(m,0,7.22,-.68,7.94,3.48,6.3,slate)
+ for(let j=-2;j<3;j++){
+   windowPane(m,j*1.18,5.32,2.13,.46,1.17)
+   if(j%2===0){m.box(j*1.8,7.55,1.62,1.09,.84,1.35,stone);roof(m,j*1.8,8.33,1.62,1.46,.75,1.65,slate);windowPane(m,j*1.8,7.68,2.32,.4,.49)}
+ }
+ for(const i of [-1,1])for(let j=-2;j<=2;j++){
+   m.box(i*3.47,5.34,-.6+j,.08,1.23,.38,black)
+   m.box(i*3.48,1.1,-.6+j,.095,2.15,.22,ash)
+ }
+ drum(m,-2.61,0,-2.6,1.75,10.39,true);drum(m,2.99,0,1.21,.99,8.3,true)
+ for(const j of [-1,1]){
+   m.box(j*4,1.38,4.98,.61,1.88,.085,blue)
+   m.box(j*4,2.6,5.035,.52,.075,.05,gilt);m.box(j*4,2.39,5.04,.09,.54,.04,gilt)
+ }
+}
+function cottage(m,b,r){
+ const church=b.kind==='church',w=church?4.7:3.26+r()*.61,d=church?6.6:3.59+r()*.8,h=church?4.69:2.28+r()*.97
+ const col=church?slate:tiles[b.id%tiles.length],facade=tint(cream,.88+r()*.17)
+ m.mat=1;m.box(0,-1.46,0,w+.12,2.11,d+.14,ash)
+ m.box(0,.61,0,w,h-.61,d,church?stone:facade)
+ m.box(0,h,0,w,h*.78,d,church?stone:facade,.01);m.mat=0
+ roof(m,0,h-.19,0,w+.86,h*.78+.66,d+.77,col)
+ if(church){
+   m.mat=1;m.box(0,-.64,d*.4,2.51,8.4,2.55,stone);m.box(0,6.07,d*.4,2.63,.24,2.76,chalk)
+   m.mat=0
+   for(const k of [-1,1]){
+     for(let j=0;j<3;j++){
+       const z=-2.71+j*1.71
+       m.box(k*w*.51,0,z,.39,h-.1,.43,stone);m.box(k*w*.5,1.97,z+.88,.085,1.95,.49,dark)
+     }
+     m.box(.4*k,6.51,d*.4+1.28,.36,.96,.095,black)
+     m.box(1.255,6.51,d*.4+.4*k,.095,.96,.36,black)
+   }
+   m.box(0,7.73,d*.4,2.95,.33,2.95,cream)
+   spire(m,0,8,d*.4,1.97,4.42,slate);m.box(0,12.4,d*.4,.083,1.23,.083,gilt);m.box(0,13.12,d*.4,.74,.08,.083,gilt)
+   door(m,0,.03,d*.4+1.28,1.46,2.83);return
+ }
+ for(const k of [-1,1]){
+   const z=k*(d*.5+.043),x=k*(w*.5+.043)
+   for(let j=-1;j<=1;j++){
+     m.box(w*.49*j,.54,z,.135,h-.54,.133,dark)
+     m.box(x,.54,d*.49*j,.13,h-.54,.135,dark)
+   }
+   for(const H of [.58,h-.28]){
+     m.box(0,H,z,w+.09,.15,.13,dark);m.box(x,H,0,.15,.15,d+.08,dark)
+   }
+   m.beam([w*.46*k,.7,z], [0,h-.28,z],.081,oak)
+   m.beam([x,.72,d*.44*k],[x,h-.31,0],.1,dark)
+   m.beam([w*.46*k,h,z],[0,h*1.67,z],.123,dark)
+   m.box(0,h-.16,z,.13,h*.81,.12,dark)
+   m.box(x,1.15,d*.25*k,.19,.81,.61,black)
+   windowPane(m,.58*k,h+.27,z,.36,.57)
+ }
+ door(m,-.68,-.11,d/2+.1,.94,2.19);windowPane(m,.84,1.12,d/2+.13)
+ m.mat=1;m.box(.97,h+.22,-1.02,.54,h*.72+.62,.56,ash)
+ m.box(.97,h*1.72+.77,-1.02,.7,.25,.71,brick);m.mat=0
+ m.box(.97,h*1.72+1,-1.02,.37,.025,.42,black)
+ if(b.id%2===0){
+   for(const i of [-1,1])m.box(1.34*i,0,d*.5+1.17,.11,1.94,.11,oak)
+   m.box(0,1.84,d*.5+.63,3.23,.19,1.52,col)
+   m.tube(1.21,.03,d*.5+.62,.34,.78,.34,9,oak)
+ }
+}
+function mill(m){
+ m.mat=1;m.tube(0,-1.9,0,2,7.91,1.32,12,cream);m.mat=0
+ m.tube(0,5.36,0,1.67,.43,1.67,12,oak)
+ spire(m,0,5.76,0,2.06,2.49,red)
+ door(m,0,-.04,1.76,.91,1.94)
+ for(const x of [-1,1])m.box(x*1.46,3.1,0,.18,.89,.53,black)
+}
+export function sails(m,t){
+ const a=t*.42
+ for(let i=0;i<4;i++){
+   const q=a+PI*i*.5,u=sin(q),v=cos(q),p=(r,k)=>m.p(u*r+v*k,4.62+v*r-u*k,2.24)
+   m.beam([0,4.62,2.23],[4.11*u,4.62+4.11*v,2.23],.112,dark)
+   m.face(p(1,0),p(4,0),p(4,-.79),p(1,-.38),chalk)
+   for(let j=1;j<=4;j+=.5)m.face(p(j,0),p(j+.047,0),p(j+.047,-.27-j*.13),p(j,-.27-j*.13),oak)
+ }
+ m.box(0,4.39,2.13,.46,.46,.37,oak)
+}
+function field(m,b,r,g){
+ const grain=b.id%3!==0,crop=rgb(grain?0xcb9b3b:0x75803a)
+ const p=(x,z,h=0)=>{
+   const a=m.p(x,0,z);a[1]=ground(g,a[0],a[2])+h;return a
+ }
+ const strip=(x,z,w,d,h,c)=>{
+  const a=p(x,z,h),b=p(x+w,z,h),e=p(x,z+d,h),u=p(x+w,z+d,h)
+  m.tri(a,b,u,c);m.tri(a,u,e,c)
+ }
+ for(let i=0;i<18;i++){
+   const x=(i-9)*.376,h=grain?.39:.18
+   const c=tint(crop,.83+.27*r())
+   for(let j=0;j<10;j++){
+     const z=-3.27+j*.65
+     strip(x,z,.38,.66,.08,tint(ash,.77))
+     strip(x,z,.309,.67,.13,c)
+     for(let k=0;k<6;k++){
+       const u=x+r()*.24,v=z+r()*.61
+       m.tri(p(u-.11,v,.11),p(u+.19,v+.07,.11),p(u+.12,v,h+.21*r()),tint(c,.73),c,tint(c,1.47))
+     }
+   }
+ }
+ const post=(x,z)=>{const a=p(x,z);m.box(x,a[1]-m.y-.17,z,.105,1,.105,oak)}
+ for(const side of [0,1])for(let i=0;i<=5;i++){
+   const point=(k,h)=>side?p(-3.48+1.395*k,3.38,h):p(-3.48,-3.47+k*1.37,h)
+   if(side)post(-3.48+1.395*i,3.38);else post(-3.48,-3.47+i*1.37)
+   if(i)for(const y of [.34,.68])m.face(point(i,y),point(i-1,y),point(i-1,y+.079),point(i,y+.079),oak)
+ }
+}
+function crossing(m){
+ m.at(0,0,0)
+ for(let i=0;i<26;i++){
+   const x=16.75+i*.5,y=deck(x)
+   m.mat=1;m.box(x,y-.67,0,.51,.65,3.82,tint(stone,i%2?1:.95))
+   for(const k of [-1,1]){
+    m.box(x,y-.5,k*1.87,.515,1.15,.42,stone)
+    m.box(x,y+.63,k*1.87,.515,.14,.53,cream)
+    if(i===5||i===20)m.box(x,-.81,k*1.87,1.19,y+1.99,1,ash)
+   }
+ }
+ for(const x of [18.2,21,25,27.8])m.box(x,-2,0,1.52,deck(x)+1.55,4,ash)
+ m.mat=0
+}
+export function buildModel(m,g,b){
+ const {x,z,kind,a}=b,y=ground(g,x,z)
+ m.at(x,y,z,a)
+ const r=rng(754321*b.id)
+ if(kind==='keep')castle(m)
+ if(kind==='mill')mill(m)
+ if(kind==='house'||kind==='church')cottage(m,b,r)
+ if(kind==='field')field(m,b,r,g)
+ if(kind==='tower')drum(m,0,-.15,0,1.55,6.15,true)
+ if(kind==='wall'){
+   const {w}=b
+   wall(m,0,0,0,w+.14,2.37)
+ }
+ if(kind==='well'){
+   m.tube(0,-.3,0,1,1.18,1,12,ash);m.tube(0,.86,0,1.08,.12,1.08,12,stone);m.tube(0,.98,0,.83,.03,.83,12,iron)
+   for(const i of [-1,1])m.box(i*.83,.8,0,.12,1.83,.12,oak)
+   roof(m,0,2.46,0,2.58,.82,1.87,red)
+ }
+ if(kind==='stall'){
+   for(const i of [-1,1])for(const j of [-1,1])m.box(i*1.1,0,j*.67,.073,1.96,.073,dark)
+   m.box(0,0,0,2.24,.82,1.2,oak)
+   for(let i=-3;i<=3;i++)m.box(i*.36,1.98,0,.361,.17,1.81,i%2?chalk:b.id%2?blue:red)
+   for(let i=-5;i<=5;i++)m.lump(i*.185,.86,0,.15,.18,.3,i%3?gilt:red,r)
+ }
+}
+export function buildings(g){
+ const m=new Mesh(24000)
+ crossing(m)
+ for(const b of g.buildings)buildModel(m,g,b)
+ return m
+}

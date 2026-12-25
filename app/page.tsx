@@ -258,6 +258,7 @@ export default function Game(){
             <Plate onClick={()=>setup(false,false,true)} disabled={busy}><Mountain/>Freies Spiel</Plate>
             <Plate onClick={()=>setup(false,true)}><Swords/>Feldschlacht</Plate>
             <Plate onClick={library}><Hourglass/>Welten fortsetzen</Plate>
+            <a className="plain valleyLink" href="/tal.html"><Mountain/>Flusstal in 3D</a>
             <button className="plain" onClick={()=>setLayer('rules')}><BookOpen/>Spielanleitung</button>
           </div>
         </>:view==='saves'?<div className="inset">

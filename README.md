@@ -2,7 +2,18 @@
 
 Falkenfurt ist ein eigenständiges mittelalterliches Echtzeitstrategiespiel für ein bis vier Personen. Es läuft auf Deutsch im Browser und lässt sich mit Maus oder Touch bedienen.
 
-![Zwillingsfurt](public/karte-furt.webp)
+![Flusstal aus dem 3D-Renderer](public/flusstal.webp)
+
+## Das Flusstal in 3D
+
+Über **Flusstal in 3D** im Hauptmenü oder direkt unter `/tal.html` startest du ein separates Einzelspieler-Dorf. Im Tal arbeiten 20 Bauern und vier Ritter bewachen die Brücke. Dein Spielstand bleibt im Browser und ist von den bisherigen Reichen getrennt. Das Flusstal hat noch keine Gegner oder Online-Partien.
+
+- Ziehe die Karte mit der Maus oder einem Finger. Drehe mit Q/E, der rechten Maustaste oder zwei Fingern. Mit dem Mausrad oder zwei Fingern zoomst du. H bringt dich zurück.
+- Tippe eine Person und dann ihr Ziel an. Mit **Auswahl** kannst du einen Rahmen um die Gruppe ziehen. Unter **Heer** stehen Linie, Keil und Block zur Wahl.
+- Eine Mauer ziehst du vom ersten bis zum letzten Punkt. **Los** bestätigt den Auftrag. Über **Gelände** lässt du einen Hügel aufschütten, Boden abtragen, eine Fläche ebnen oder Bäume roden.
+- Die Bauern liefern am Markt. Neue Felder passen unter anderem auf die Wiese jenseits der Brücke. In der Burg kannst du weitere Bauern und Ritter anwerben.
+
+Die Module unter `public/tal/` erzeugen die Modelle und Oberflächen direkt aus Geometrie. Ein Worker berechnet Gelände und Schatten. WebGL 2 speichert Farbe und Tiefenwerte der statischen Geometrie zwischen Kamerabewegungen. Ein WebGL-1-Pfad und ein Software-Renderer sind als Rückfalloptionen enthalten. Die Abbildung oben ist eine mit dem Software-Renderer berechnete Ansicht ohne Bedienelemente.
 
 ## Lokal starten
 
