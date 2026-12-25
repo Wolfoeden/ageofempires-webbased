@@ -1,0 +1,28 @@
+{
+  "name": "falkenfurt",
+  "version": "4.0.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "scripts": {
+    "dev": "vite --configLoader native",
+    "build": "vite build --configLoader native",
+    "start": "vite preview --configLoader native",
+    "test": "node tests/highlands.mjs && node tests/kingdom.mjs && node tests/realms.mjs"
+  },
+  "dependencies": {
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "lucide-react": "^0.544.0"
+  },
+  "devDependencies": {
+    "vite": "^7.3.0",
+    "typescript": "^5.9.2",
+    "@types/react": "^19.1.0",
+    "@types/react-dom": "^19.1.0",
+    "@types/node": "^24.0.0"
+  }
+}
