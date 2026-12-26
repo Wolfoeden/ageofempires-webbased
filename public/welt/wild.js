@@ -2,6 +2,7 @@
 // handful of moving herds and shoals are part of the shared save.
 import {distance,radius} from '../tal/world.js'
 import {command,route} from '../tal/sim.js'
+import {vessels,within,navigable,offset,bank,event,channel,clearWater,launchShip,shipOrder,shipStep} from './marine.js'
 import {camps} from './wege.js'
 const {abs,atan2,cos,hypot,min,max,round,sin,PI}=Math
 const TAU=2*PI
@@ -17,13 +18,7 @@ const shoals=[[-60,-135],[-321,51],[-1140,-816],[-714,-534],[441,534],[264,687],
 // shoal and dry ground. A tap on the fish itself can snap to a valid quay.
 const shoreFish=[[-158,-276],[506,-400],[663,-512],[458,353],[239,683],[-171,203],[-626,-291],[-632,-297]]
 const near=p=>(a,b)=>distance(a,p)-distance(b,p)
-const within=(x,z)=>x>=-1880&&z>=-1303&&x<=1661&&z<=1056
-const navigable=(g,x,z,r=.86)=>within(x,z)&&g.wet(x,z)&&g.wet(x-r,z)&&g.wet(x+r,z)&&g.wet(x,z-r)&&g.wet(x,z+r)
-const offset=(p,a,r)=>({x:p.x+sin(a)*r,z:p.z+cos(a)*r})
-const bank=b=>offset(b,b.a,7.3)
 const fish=(g,p)=>({kind:'fish',id:g.next++,x:p.x,z:p.z})
-function event(g,msg){g.event={n:(g.event?.n||0)+1,msg}}
-
 export function wildInit(g){
  g.boats??=[]
  if(!g.wet||!g.surface||!g.blocked)return
@@ -84,67 +79,10 @@ export function snapHarbor(g,p,range=6){
  return site
 }
 
-function clearWater(g,a,b){
- const n=Math.ceil(distance(a,b)/.8)
- for(let i=1;i<=n;i++)if(!navigable(g,a.x+(b.x-a.x)*i/n,a.z+(b.z-a.z)*i/n))return false
- return true
-}
-// Search only the waterway, in four-metre hops. The final segments, including
-// the bends skipped by straightening, are checked against the actual shore.
-function channel(g,a,b){
- const goal={x:b.x,z:b.z}
- if(!navigable(g,b.x,b.z)||!navigable(g,a.x,a.z))return null
- if(clearWater(g,a,b))return [goal]
- const open=[],seen=new Set(),cost=new Map()
- function push(p){
-  let i=open.length
-  while(i>0){
-   const j=(i-1)>>1
-   if(open[j].score<=p.score)break
-   open[i]=open[j];i=j
-  }
-  open[i]=p
- }
- function pop(){
-  const p=open[0],last=open.pop()
-  if(open.length){
-   let i=0
-   while(2*i+1<open.length){
-    let j=2*i+1
-    if(open[j+1]?.score<open[j].score)j++
-    if(open[j].score>=last.score)break
-    open[i]=open[j];i=j
-   }
-   open[i]=last
-  }
-  return p
- }
- push({i:0,j:0,key:0,x:a.x,z:a.z,len:0,score:0})
- while(open.length&&seen.size<24000){
-  const u=pop()
-  if(seen.has(u.key))continue
-  seen.add(u.key)
-  if(distance(u,b)<=6&&clearWater(g,u,b)){
-   const out=[goal]
-   for(let p=u;p.prev;p=p.prev)if(!clearWater(g,p.prev,out.at(-1)))out.push({x:p.x,z:p.z})
-   return out.reverse()
-  }
-  for(let di=-1;di<=1;di++)for(let dj=-1;dj<=1;dj++){
-   const i=u.i+di,j=u.j+dj,key=i+j*2048,len=u.len+(di*dj?5.657:4)
-   if(seen.has(key)||cost.get(key)<=len)continue
-   const x=a.x+i*4,z=a.z+j*4
-   if(!navigable(g,x,z)||!clearWater(g,u,{x,z}))continue
-   cost.set(key,len)
-   push({i,j,key,x,z,len,prev:u,score:len+1.12*hypot(b.x-x,b.z-z)})
-  }
- }
- return null
-}
-
 function launch(g,id){
  const b=g.buildings.find(o=>o.kind==='harbor'&&o.id===id&&o.hp!==0)
  if(!b)return 'Kein nutzbarer Hafen.'
- if(g.stock.wood<45)return 'Für ein Fischerboot brauchst du 45 Holz.'
+ if(g.stock.wood<vessels.fisher.wood)return 'Für ein Fischerboot brauchst du '+vessels.fisher.wood+' Holz.'
  const p=bank(b)
  if(!navigable(g,p.x,p.z))return 'Die Hafeneinfahrt ist blockiert.'
  let site
@@ -166,14 +104,14 @@ function launch(g,id){
   site??=spare
  }
  if(!site)return 'Der Steg braucht mehr Platz auf dem Wasser.'
- g.stock.wood-=45
+ g.stock.wood-=vessels.fisher.wood
  g.boats.push({...p,kind:'boat',id:g.next++,home:id,angle:b.a,cargo:0,fish:site.id,path:[{x:site.x,z:site.z}],net:0})
  return ''
 }
 function sail(g,c){
  const site=c.fish!=null?g.fish.find(f=>f.id===c.fish):null
  if((c.op==='fish'||c.fish!=null)&&!site)return 'Kein Fischschwarm am Ziel.'
- const boat=c.op==='fish'?g.boats.filter(o=>o.hp!==0).sort(near(site))[0]:g.boats.find(o=>o.id===c.id&&o.hp!==0)
+ const boat=c.op==='fish'?g.boats.filter(o=>o.hp!==0&&!o.role).sort(near(site))[0]:g.boats.find(o=>o.id===c.id&&o.hp!==0)
  if(!boat)return 'Baue im Hafen ein Fischerboot.'
  const p=site||c.p
  if(!Number.isFinite(p?.x)||!Number.isFinite(p?.z)||!navigable(g,p.x,p.z))return 'Wähle eine freie Stelle auf dem Wasser.'
@@ -189,18 +127,19 @@ function sail(g,c){
  return ''
 }
 
+function travel(boat,dt){
+ const p=boat.path[0],length=distance(boat,p),speed=boat.role==='merchant'?5.8:boat.role?5:4.4
+ const f=min(1,dt*speed/(length||.00001))
+ if(length)boat.angle=atan2(p.x-boat.x,p.z-boat.z)
+ boat.x+=(p.x-boat.x)*f;boat.z+=(p.z-boat.z)*f
+ if(f===1)boat.path.shift()
+}
 function fishing(g,boat,dt){
  const b=g.buildings.find(o=>o.id===boat.home&&o.hp!==0)
  // A razed dock stops the delivery cycle. The boat can still be sailed
  // manually and retasked once another quay is reachable.
  if(!b&&boat.fish!=null){boat.path=[];boat.net=0;boat.fish=null}
- if(boat.path.length){
-  const p=boat.path[0],length=distance(boat,p),f=min(1,dt*4.4/(length||.00001))
-  boat.angle=atan2(p.x-boat.x,p.z-boat.z)
-  boat.x+=(p.x-boat.x)*f;boat.z+=(p.z-boat.z)*f
-  if(f===1)boat.path.shift()
-  return
- }
+ if(boat.path.length){travel(boat,dt);return}
  if(!b)return
  const port=bank(b)
  if(boat.cargo&&distance(boat,port)<1){g.stock.food+=boat.cargo;boat.cargo=0}
@@ -288,8 +227,11 @@ export function wildCommand(g,c){
  wildInit(g)
  switch(c.op){
   case 'hunt':return hunt(g,c)
-  case 'ship':return launch(g,c.id)
-  case 'sail':return sail(g,c)
+  case 'ship':return c.k==null||c.k==='fisher'?launch(g,c.id):launchShip(g,c)
+  case 'board':
+  case 'land':
+  case 'lineport':return shipOrder(g,c)
+  case 'sail':return g.boats.some(o=>o.id===c.id&&o.role)?shipOrder(g,c):sail(g,c)
   case 'fish':return sail(g,{op:'fish',fish:c.id})
   default:return 'Ungültiger Befehl.'
  }
@@ -298,7 +240,12 @@ export function wildCommand(g,c){
 export function wildStep(g,dt){
  if(!g.wet)return
  if(!g.wild)wildInit(g)
- for(const boat of g.boats)if(boat.hp!==0)fishing(g,boat,dt)
+ for(const boat of g.boats)if(boat.hp!==0){
+  if(boat.role){
+   if(boat.path.length)travel(boat,dt)
+   shipStep(g,boat,dt)
+  }else fishing(g,boat,dt)
+ }
  if(g.realms&&g.realms[0]!==g)return
  g.tracks=(g.tracks||0)+dt
  if(g.tracks+1e-8<.1)return

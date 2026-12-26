@@ -11,7 +11,7 @@
 </head>
 <body>
 <main id="viewer" aria-label="Falkenfurt · Landschaft erkunden">
-<canvas id="view" tabindex="0" aria-label="Dreidimensionale Landschaft. Zum Verschieben ziehen, mit dem Mausrad zoomen. Mit rechts ziehen zum Drehen und Neigen."></canvas>
+<canvas id="view" tabindex="0" aria-label="Dreidimensionale Landschaft. Mit links Einheiten auswählen, mit rechts Befehle geben. Mit der mittleren Taste verschieben und dem Mausrad zoomen. Mit rechts ziehen zum Drehen und Neigen."></canvas>
 <div id="hud">
  <header><button id="homeland" aria-label="Heimat" title="Heimat"><img src="/favicon.svg" width="49" height="49" alt=""></button><div><h1>Falkenfurt</h1><p>Das Flusstal</p></div></header>
  <aside>
@@ -21,7 +21,7 @@
   <a data-icon="door" href="/welt.html" id="switch" title="Ins Reich" aria-label="Ins Reich"></a>
  </aside>
  <section id="realm" hidden>
-  <canvas id="marks"></canvas>
+  <canvas id="marks"></canvas><div id="lasso" hidden></div>
   <div id="stock" aria-label="Vorräte">
    <span title="Nahrung" data-icon="wheat"><b id="food"></b></span>
    <span title="Holz" data-icon="tree"><b id="wood"></b></span>
@@ -33,6 +33,7 @@
   <output id="hint" hidden></output>
   <div id="console">
    <section id="tray" hidden></section>
+   <nav id="orders" aria-label="Befehle" hidden></nav>
    <nav id="dock" aria-label="Reich">
     <button data-action="build">Bauen</button>
     <button data-action="tech">Forschung</button>
@@ -72,19 +73,22 @@
 <button id="show" data-icon="eye" hidden aria-label="Bedienung einblenden" title="Bedienung einblenden"></button>
 <dialog id="info">
  <form method="dialog"><button data-icon="x" aria-label="Schließen"></button></form>
- <small>Falkenfurt</small><h2>Das Flusstal erkunden</h2>
+ <small>Falkenfurt</small><h2>Steuerung</h2>
  <dl>
- <dt class="playHelp">Dein Reich</dt><dd class="playHelp">Das Wappen bringt dich nach Hause. Wähle eine Figur oder eine Gruppe über Bauern und Heer. Tippe auf Boden, Feld, Wald oder Stein. Mit Umschalt wählst du mehrere Figuren. Unter Bauen setzt du einen Entwurf und bestätigst den Auftrag. Für eine Mauer wählst du zwei Enden. Mit „Biegen“ setzt du einen Punkt auf dem gewünschten Bogen. Mit Anheben, Abtragen und Ebnen formen deine Bauern den Boden. Mit Roden fällen sie einzelne Bäume. Esc bricht die Auswahl ab.</dd>
- <dt class="playHelp">Forschung und Heer</dt><dd class="playHelp">Tippe auf die Burg oder ein Gebäude, um dort zu forschen und auszubilden. In der Forschung findest du jeden Ausbau mit seinen Voraussetzungen. Wähle Triböke über das Heer, baue sie auf und tippe nach „Ziel beschießen“ ins Gelände.</dd>
- <dt class="playHelp">Zusammen spielen</dt><dd class="playHelp">Über „Mitspielen“ gründest du ein gemeinsames Reich oder öffnest eine freie Welt. Schicke den Link an deine Mitspieler. In der freien Welt startet jeder an einem anderen Ort. Wähle dein Heer und tippe auf fremde Truppen, Schiffe oder Bauwerke, um sie anzugreifen.</dd>
+ <dt class="playHelp">Auswahl</dt><dd class="playHelp">Links klicken oder einen Rahmen ziehen. Mit Umschalt ergänzen. Ein Doppelklick wählt alle sichtbaren Einheiten derselben Art. Auf dem Handy kurz halten und dann ziehen, doppeltippen für die gleiche Art.</dd>
+ <dt class="playHelp">Befehle</dt><dd class="playHelp">Rechtsklick oder Fingertipp auf Boden zum Laufen, auf Gegner zum Angreifen, auf Holz, Stein oder Feld zum Arbeiten. Mit einem ausgewählten Ausbildungsgebäude setzt ein Rechtsklick den Sammelpunkt. Auf der Minikarte schickst du den Trupp per Rechtsklick über weite Strecken.</dd>
+ <dt class="playHelp">Kampf</dt><dd class="playHelp">Wachen schützen Verbündete in der Nähe. „Angriff“ (X) und ein Ziel am Boden lassen den Trupp unterwegs kämpfen. Für einen Rückzug gib einen normalen Laufbefehl. „Halt“ (G) lässt die Kämpfer an Ort und Stelle verteidigen. Unter „Gerät“ stellst du Triböke auf und packst sie zum Marsch wieder ein.</dd>
+ <dt class="playHelp">Trupps</dt><dd class="playHelp">Tippe unten auf die Anzahl, um nach Typ zu filtern oder den Trupp zu speichern. Unter „Heer“ rufst du ihn wieder auf. Am PC speichert Strg mit 1–9, die Zahl allein wählt aus. Zweimal drücken oder Leertaste zeigt die Gruppe. Esc schließt die Auswahl.</dd>
+ <dt class="playHelp">Aufbau</dt><dd class="playHelp">Wähle einen Bauplatz und bestätige den Auftrag. Eine Mauer braucht zwei Endpunkte. Mit „Biegen“ bestimmst du ihren Bogen. Wähle ein Gebäude, um dort zu forschen oder Einheiten auszubilden. Umschalt beim Ausbilden oder „+5“ beauftragt bis zu fünf auf einmal.</dd>
+ <dt class="playHelp">Zusammen spielen</dt><dd class="playHelp">Über „Mitspielen“ gründest du ein gemeinsames Reich oder öffnest eine freie Welt. Schicke den Link an deine Mitspieler. In der freien Welt startet jeder an einem anderen Ort. Du kannst fremde Truppen, Schiffe und Gebäude angreifen.</dd>
  <dt class="playHelp">Feldzug</dt><dd class="playHelp">Unter „Heer“ findest du die Feldzüge und die Rangliste. Eine Schlacht läuft auch bei geschlossener Ansicht weiter. Dein Dorf bleibt geschützt und wird in diesem Browser gespeichert.</dd>
- <dt class="playHelp">Unterwegs</dt><dd class="playHelp">Baue Dorfzentren nahe neuer Felder und Wälder. Tippe auf Wild für die Jagd. Ein Hafen am flachen Ufer baut Fischerboote. Wähle ein Boot und tippe auf einen Schwarm. Markierte Furten führen ans andere Ufer.</dd>
- <dt>Bewegen</dt><dd>Ziehen oder WASD. Ein Klick auf die Minikarte springt zum Ort.</dd>
+ <dt class="playHelp">Unterwegs</dt><dd class="playHelp">Baue Dorfzentren nahe neuer Felder und Wälder. Tippe auf Wild für die Jagd. Im Hafen baust du Fischer-, Handels- und Transportschiffe. Schicke einen Trupp zum Transporter, wähle das Schiff und dann das Zielufer. Zwei Häfen am selben Fluss ermöglichen Handel. Tippe beim Brückenbau ins Wasser. Fertige Brücken lassen sich zu Steinbrücken ausbauen.</dd>
+ <dt>Bewegen</dt><dd>Mittlere Maustaste ziehen, WASD oder mit einem Finger wischen. Ein Klick auf die Minikarte springt zum Ort.</dd>
  <dt>Zoomen</dt><dd>Mausrad, + und − oder zwei Finger auseinanderziehen. Doppeltippen bringt dich näher ans Ziel.</dd>
  <dt>Umschauen</dt><dd>Rechte Maustaste halten und ziehen. Auf dem Handy zwei Finger drehen oder gemeinsam nach oben und unten ziehen.</dd>
  <dt>Drehen &amp; neigen</dt><dd>Q und E drehen, R und F neigen. Der Kompass richtet die Karte nach Norden aus.</dd>
  <dt>Freie Sicht</dt><dd>H blendet die Bedienung aus. Einmal tippen blendet sie wieder ein.</dd>
- <dt>Orientierung</dt><dd>1 bis 6 wählen die Aussichten. Die Höhenangabe bezieht sich auf die Bildmitte, die Skala auf die Breite der Ansicht.</dd>
+ <dt>Orientierung</dt><dd>Das Wappen bringt dich nach Hause. Die Höhenangabe bezieht sich auf die Bildmitte, die Skala auf die Breite der Ansicht.</dd>
  </dl>
  <p id="mode"></p><form method="dialog"><button class="continue">Weiter erkunden</button></form>
 </dialog>

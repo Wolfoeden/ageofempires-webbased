@@ -1,5 +1,6 @@
 import {rgb,tint,cream,oak,dark,black,blue,red,iron,stone,gilt,slate} from '../tal/mesh.js'
 import {ground} from '../tal/world.js'
+import {bridgeHit} from './bruecken.js'
 import {X,Z,U} from './realm.js'
 const {cos,sin,abs,min,max,hypot,PI}=Math
 const TAU=2*PI,sides=[-1,1]
@@ -195,7 +196,117 @@ function shoal(m,g,site,t,detail,boats){
  }
 }
 
-function barque(m,g,o,t,detail){
+// The mast pivots about the thwart before a bridge. Transform only the
+// rigging, leaving the crew, hull, animation clock and waterline untouched.
+function lowerMast(m,first,y,fold){
+ if(!fold)return
+ const tilt=fold*1.43,c=cos(tilt),s=sin(tilt)
+ for(let j=first;j<m.n;j+=7){
+  const h=m.data[j+1]-y
+  const z=(m.data[j]-m.x)*m.s+(m.data[j+2]-m.z)*m.c
+  const offset=z*(c-1)-h*s
+  m.data[j]+=m.s*offset;m.data[j+2]+=m.c*offset
+  m.data[j+1]=y+h*c+z*s
+ }
+}
+function squareSail(m,o,t,height,cloth,sailing,detail,fold){
+ const first=m.n
+ const drop=sailing?height*.51*(1-fold)+.58*fold:.58,wide=height*.347
+ m.beam([0,.52,0],[0,height+.34,0],.082,oak,7)
+ if(!fold)for(const side of sides){
+  m.beam([0,height,0],[.74*side,.86,-1.47],.021,hemp)
+  m.beam([0,height,0],[0,.87,side*2.85],.021,hemp)
+ }
+ const sail=(u,v)=>{
+  const belly=sin(v*PI)*(.34+.037*sin(t*3.1+u*5))*(sailing?1:.4)
+  return [wide*(2*u-1)*(1-.14*v),height-v*drop-.13*sin(u*PI),.063+belly-.28*u]
+ }
+ const n=detail?5:3
+ for(let i=0;i<7;i++){
+  const color=i===0||i===6||i===3?cloth:canvas
+  for(let j=0;j<n;j++){
+   const a=j/n,b=(j+1)/n,u=i/7,v=(i+1)/7
+   m.face(m.p(...sail(u,a)),m.p(...sail(u,b)),m.p(...sail(v,b)),m.p(...sail(v,a)),color)
+  }
+ }
+ m.beam(sail(-.04,0),sail(1.04,0),.052,dark)
+ if(!fold)for(const side of [0,1])m.beam(sail(side,1),[side?1:-1,.93,2.1],.018,hemp)
+ const sway=.12*sin(t*4+o.id)
+ m.tri(m.p(0,height+.38,0),m.p(-1.06,height+.13,-.31+sway),m.p(0,height-.014,0),gilt)
+ lowerMast(m,first,m.y+.59,fold)
+}
+
+function cog(m,g,o,t,detail,fold){
+ const ferry=o.role==='transport',sailing=o.path.length>0,cloth=o.enemy?red:blue
+ const y=ground(g,o.x,o.z)+.037*sin(t*2.5+o.id)
+ m.at(o.x,y,o.z,o.angle)
+ const draft=ferry?.69:.96
+ const hull=[[-3.48,.13,1.3],[-2.81,.85,1.12],[-1.85,1.14,draft+.12],[0,1.22,draft],[1.84,1.13,draft+.09],[2.67,.88,1.02],[3.57,.026,1.52]]
+ m.mat=4
+ for(let i=1;i<hull.length;i++){
+  const [a,r,h]=hull[i-1],[b,s,k]=hull[i]
+  for(const side of sides){
+   const p=(z,w,y,f)=>m.p(side*w*(.64+.36*f),-.33+(y+.33)*f,z)
+   const colors=detail?[dark,oak,plank,oak,ferry?cloth:sea]:[oak,ferry?cloth:sea]
+   for(let j=0;j<colors.length;j++){
+    const f=j/colors.length,l=(j+1)/colors.length
+    m.face(p(a,r,h,f),p(a,r,h,l),p(b,s,k,l),p(b,s,k,f),colors[j],side)
+   }
+   m.beam([side*r,h,a],[side*s,k,b],.067,hemp)
+  }
+  m.face(m.p(-r*.89,.494,a),m.p(-s*.89,.494,b),m.p(s*.89,.494,b),m.p(r*.89,.494,a),plank)
+ }
+ m.beam([0,1.18,-3.23],[0,-.17,-3.84],.104,oak)
+ m.beam([0,.86,3.33],[0,1.89,3.66],.095,plank)
+ m.mat=0
+ squareSail(m,o,t,ferry?4.65:5.48,ferry?cloth:sea,sailing,detail,fold)
+ if(ferry){
+  // The number of visible passengers matches the actual manifest.
+  const n=o.aboard?.length||0
+  for(const s of sides)for(let i=0;i<4;i++){
+   const z=-1.87+i*1.23
+   if(sailing){
+    const stroke=t*4.9+o.id
+    const blade=[s*2.43,.144+.17*cos(stroke),z+.75*sin(stroke)]
+    m.beam([s*.72,.854,z],blade,.046,oak)
+    if(detail)m.beam(blade,[s*2.71,blade[1]-.12,blade[2]+.16*sin(stroke)],.11,plank)
+   }
+   const x=s*1.18
+   m.beam([x,.66,z],[x+.09*s,.66,z],.314,i%2?cloth:canvas,9)
+   if(detail)m.beam([x+.09*s,.66,z],[x+.165*s,.66,z],.124,gilt,7)
+   if(2*i+Number(s>0)>=n)continue
+   const wood=o.aboard[2*i+Number(s>0)].kind==='worker'
+   m.tube(.62*s,.51,z,.214,.52,.245,6,wood?hemp:cloth)
+   m.tube(.62*s,1.03,z,.161,.242,.152,6,skin)
+   m.tube(.62*s,1.24,z,wood?.286:.18,.166,.064,7,wood?hemp:iron)
+  }
+ }else{
+  // High stern castle over the tiller, with bound bales and iron-hooped casks.
+  m.box(0,.52,-2.16,1.43,.73,1.34,dark,1.96)
+  m.box(0,1.25,-2.16,2.02,.16,1.54,plank)
+  for(const s of sides){
+   m.box(.96*s,1.41,-2.16,.11,.44,1.54,cloth)
+   m.box(.96*s,1.85,-2.16,.15,.07,1.56,hemp)
+   for(const z of [-.65,.76]){
+    m.tube(.52*s,.51,z,.321,.43,.392,8,plank)
+    m.tube(.52*s,.94,z,.392,.37,.316,8,oak)
+    if(detail)for(const h of [.66,1.14])m.tube(.52*s,h,z,.375,.047,.375,8,iron)
+   }
+  }
+  m.box(0,.51,1.78,1.36,.74,.94,hemp)
+  if(detail)for(const s of sides)m.box(s*.393,.49,1.78,.084,.783,.965,dark)
+ }
+ const stern=ferry?.57:1.41
+ m.tube(0,stern,-2.54,.21,.65,.25,6,cloth)
+ m.tube(0,stern+.65,-2.54,.15,.26,.15,6,skin)
+ m.tube(0,stern+.91,-2.54,.22,.11,.164,7,cloth)
+ if(sailing)for(const s of sides)for(let i=0;i<5;i++){
+  const f=(t*1.21+i*.2)%1,d=-1.86-f*2.36,w=.94+f*1.12
+  m.tri(m.p(s*w,.041,d),m.p(s*(w+.46),.038,d-.91),m.p(s*(w+.39),.045,d-.53),foam)
+ }
+}
+
+function barque(m,g,o,t,detail,fold){
  const sailing=o.path.length>0,net=o.net>0
  const cloth=o.enemy?red:blue
  const y=ground(g,o.x,o.z)+.037*sin(t*2.5+o.id)
@@ -216,9 +327,10 @@ function barque(m,g,o,t,detail){
  }
  for(const d of [-1.05,.05,1.03])m.box(0,.381,d,1.475,.097,.241,plank)
  m.beam([0,.78,-1.85],[0,-.17,-2.47],.087,oak)
+ const first=m.n
  m.tube(0,.24,.446,.09,3.97,.048,7,oak)
  m.mat=0
- const unfurl=sailing?1:.26
+ const unfurl=sailing?1-.74*fold:.26
  const sail=(u,v)=>{
   const w=(u-.5)*(1.96+.592*v)
   const belly=sin(v*PI)*unfurl*(.367+.058*sin(t*3+u))
@@ -233,7 +345,8 @@ function barque(m,g,o,t,detail){
   }
  }
  m.tri(m.p(0,4.18,.451),m.p(-.67,4.11,.132+.057*sin(t*4)),m.p(0,3.91,.448),gilt)
- for(const s of sides)m.beam([0,4.071,.446],[s*.49,.583,s*1.671],.019,hemp)
+ if(!fold)for(const s of sides)m.beam([0,4.071,.446],[s*.49,.583,s*1.671],.019,hemp)
+ lowerMast(m,first,y+.46,fold)
  // The skipper looks over the starboard gunwale when the net is down.
  const pull=net?.65+.25*sin(t*4):0
  m.tube(.15+.089*pull,.438,-1.092,.236,.717,.289,7,cloth,pull*.27,.039)
@@ -265,7 +378,7 @@ function barque(m,g,o,t,detail){
   const f=(i*.25+t*1.04)%1,w=.53+f*.79,d=-1.42-1.85*f
   m.tri(m.p(s*w,.009,d),m.p(s*(w+.335),.013,d-.723),m.p(s*(w+.29),.014,d-.517),foam)
  }
- if(detail)m.beam([0,4.09,.446],[0,.748,-1.957],.02,hemp)
+ if(detail&&!fold)m.beam([0,4.09,.446],[0,.748,-1.957],.02,hemp)
 }
 
 export function wildModels(m,g,cam){
@@ -275,7 +388,18 @@ export function wildModels(m,g,cam){
  const boats=(g.boats||[]).concat(g.rival?.boats||[]).filter(o=>o.hp!==0&&visible(o))
  for(const o of g.wild||[])if(!o.dead&&visible(o))animal(m,g,o,g.time,cam.d<122)
  for(const o of g.fish||[])if(visible(o))shoal(m,g,o,g.time,cam.d<170,boats)
- for(const o of boats)barque(m,g,o,g.time,cam.d<153)
+ if(boats.length){
+  const spans=g.buildings.concat(g.rival?.buildings||[]).filter(o=>o.kind==='bridge'&&o.hp!==0)
+  for(const o of boats){
+   let fold=0
+   for(const b of spans)if(bridgeHit(b,o,16)){
+    const gap=b.a?abs(b.x-o.x):abs(b.z-o.z)
+    fold=max(fold,min(1,(16-gap)/8))
+   }
+   const draw=o.role?cog:barque
+   draw(m,g,o,g.time,cam.d<153,fold)
+  }
+ }
  for(const u of g.folk.concat(g.rival?.folk||[]))if(u.hunt&&visible(u)){
   const prey=g.wild.find(o=>o.id===u.hunt)
   if(!prey||prey.dead)continue

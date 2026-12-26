@@ -1,3 +1,4 @@
+import {bridgeModel} from '../welt/bruecken.js'
 import {craftsman} from './handwerk.js'
 import {sin,cos,hypot,sqrt,abs,min,max,PI,atan2,floor,round,rng,clamp,smooth,ground,walkH,radius,plain,bridge,shore,distance,fortR,segment} from './world.js'
 import {Mesh,mix,rgb,tint,ash,stone,dark,oak,black,blue,iron,red,gilt,cream} from './mesh.js'
@@ -19,7 +20,7 @@ function figure(m,g,u,t){
  if(u.kind==='catapult'||u.kind==='treb'){machinery(m,g,u,t);return}
  if(u.kind==='camp'){
   buildModel(m,g,{...u,kind:'tower',a:0})
-  m.at(u.x,ground(g,u.x,u.z),u.z)
+  m.at(u.x,walkH(g,u.x,u.z),u.z)
   for(const i of [-1,1]){
    m.box(i*2.1,-.25,1.1,2.27,2.82,1.35,oak)
    m.box(i*2.1,2.55,1.1,2.61,1.68,1.7,red,0)
@@ -29,14 +30,16 @@ function figure(m,g,u,t){
  }
  const knight=!['worker','monk','archer','bow'].includes(u.kind),walking=u.path.length>0,job=!!u.task||!walking&&u.job&&!u.load
  const stride=walking?sin(u.walk):0,sweep=job&&!walking?.5+.5*cos(u.id+t*5.2):0
- const y=.035+.045*abs(stride)-.092*sweep+.014*sin(t*3+u.id)
+ const hitAge=t-(u.flashCue??u.flash)
+ const recoil=hitAge<.29?sin(PI*clamp(hitAge/.29)):0
+ const y=.035+.045*abs(stride)-.092*sweep+.014*sin(t*3+u.id)-.16*recoil
  const cloth=u.kind==='monk'?cream:knight?blue:u.kind==='worker'?wool[u.id%5]:blue,angle=u.angle
  const site=lookup(g,u.job)
  const floorY=walkH(g,u.x,u.z)
  m.at(u.x,floorY,u.z,angle)
  // Contact shadow, legs with a planted stance and a lifted trailing foot.
  if(!g.surface)m.tube(0,.026,0,.39,.009,.39,8,rgb(0x52432a))
- if(u.kind==='rider'){horse(m,u,t);m.at(u.x,floorY+1.01,u.z,angle)}
+ if(u.kind==='rider'||u.kind==='knight'){horse(m,u,t);m.at(u.x,floorY+1.01,u.z,angle)}
  if(u.kind==='monk')m.tube(0,.105,0,.49,.97,.266,9,cream)
  for(const k of [-1,1]){
    const dy=walking?.155*max(0,k*cos(u.walk)):0
@@ -49,7 +52,7 @@ function figure(m,g,u,t){
  m.tube(0,y+.92,0,.246,.48,.325,7,knight?mail:cloth,0,sweep*.12)
  m.tube(0,y+.91,0,.264,.098,.26,7,dark)
  m.box(0,y+.94,.256,.106,.08,.019,gilt)
- const hz=.134*sweep
+ const hz=.134*sweep-.21*recoil
  m.tube(0,y+1.35,hz,.141,.35,.19,7,skin)
  if(knight){
    m.tube(0,y+1.49,hz,.209,.267,.217,8,mail)
@@ -66,7 +69,9 @@ function figure(m,g,u,t){
  for(const k of [-1,1]){
    const shoulder=[k*.26,y+1.327,hz],elbow=[k*.383,y+1.032,.05-k*.16*stride+hz]
    let hand=[k*.32,y+.867,-k*.32*stride+.141]
-   const strike=u.thrust&&k===1?.5+.5*sin(u.id*9+t*6):0
+   const age=t-(u.firedCue??u.fired)
+   const strike=k!==1?0:age>=0&&age<.57?sin(PI*Math.sqrt(age/.57))**2:u.thrust&&u.fired==null?.5+.5*sin(u.id*9+t*6):0
+   if(strike){elbow[1]+=.31*strike;elbow[2]+=.35*strike}
    if(knight)hand=[k*.373,y+1.08+.17*strike,.365+.45*strike]
    else if(u.load)hand=[k*.25,y+1.12,.486]
    else if(job&&!walking){
@@ -89,13 +94,13 @@ function figure(m,g,u,t){
    }else if(k===1&&u.kind==='monk'){
     m.tube(.32,0,.18,.06,2.38,.064,6,oak);m.box(.32,2.04,.18,.55,.093,.09,gilt)
    }else if(k===1&&['archer','bow'].includes(u.kind)){
-    const cross=u.kind==='bow'
+    const cross=u.kind==='bow',pull=clamp((t-(u.firedCue??u.fired)||0)*2.8)
     for(const i of [-1,1]){
      const p=[cross?i*.76:.32,cross?1.12:1.12+i*.82,.36]
      m.beam(p,[.32,1.12,.86],.069,oak)
-     m.beam(p,[.24,1.15,-.11],.018,cream)
+     m.beam(p,[.24,1.15,.42-.53*pull],.018,cream)
     }
-    m.beam([.24,1.15,-.15],[.29,1.15,1.32],cross?.09:.028,iron)
+    m.beam([.24,1.15,.4-.55*pull],[.29,1.15,1.87-.55*pull],cross?.09:.028,iron)
     m.box(0,1.54,.22,.32,.058,.065,black)
    }else if(k===1&&job&&!walking&&!u.load){
     const Y=hand[1]+.67-1.22*sweep,Z=hand[2]+.29+.33*sweep
@@ -111,6 +116,7 @@ function figure(m,g,u,t){
 function works(m,g,j){
  if(!j.done)return
  const f=j.done/j.total
+ if(j.kind==='bridge')return bridgeModel(m,g,j.parts[0],f)
  for(const [i,p] of j.parts.entries()){
   const y=ground(g,p.x,p.z)
   m.at(p.x,y,p.z,p.a)
@@ -165,8 +171,11 @@ export function activity(m,g,cam){
   if(b.kind==='mill'){m.at(b.x,ground(g,b.x,b.z),b.z,b.a);sails(m,t)}
   if(b.kind==='keep'){
     m.at(b.x,ground(g,b.x,b.z),b.z)
-    banner(m,-2.61,14.6,-2.6,t,2.53,1.45)
-    banner(m,5.4,5.52,4.18,t,2.4,.92)
+    if(g.surface&&!g.tech?.yard&&!b.rampart)banner(m,-2.61,10.64,-2.6,t,2.17,1.16)
+    else{
+     banner(m,-2.61,14.6,-2.6,t,2.53,1.45)
+     banner(m,5.4,5.52,4.18,t,2.4,.92)
+    }
   }
   if(b.kind==='castle'){
     m.at(b.x,ground(g,b.x,b.z),b.z,b.a)
@@ -185,7 +194,7 @@ export function activity(m,g,cam){
    if(g.surface&&u.kind==='worker')craftsman(m,g,u,t,cam.near)
    else figure(m,g,u,t)
    if(t-u.healed<.5){
-    m.at(u.x,ground(g,u.x,u.z)+2.57,u.z)
+    m.at(u.x,walkH(g,u.x,u.z)+2.57,u.z)
     m.box(0,.24,0,.73,.16,.13,rgb(0x79f6a4));m.box(0,0,0,.16,.69,.14,rgb(0x79f6a4))
    }
    if(u.enemy)for(let k=begin;k<m.n;k+=7)if(m.data[k+5]>m.data[k+3]*1.3){m.data[k+3]=181;m.data[k+4]=53;m.data[k+5]=37}
@@ -208,7 +217,7 @@ function machinery(m,g,u,t){
  const rig=big?open:.48+.52*open
  const lift=rig*(h-.52)+.62
  const kick=Math.max(0,1-(t-(u.fired??-8))*2.35)
- m.at(u.x,ground(g,u.x,u.z),u.z,u.angle)
+ m.at(u.x,walkH(g,u.x,u.z),u.z,u.angle)
  for(const i of [-1,1]){
   m.box(i*w*.74,.51,0,.24,.31,3.98*w,oak)
   for(const s of [-1,1]){
@@ -259,7 +268,7 @@ function effects(m,g,t){
  }
  for(const s of g.shots||[]){
   const f=clamp((t-s.start)/s.seconds),x=s.x+(s.tx-s.x)*f,z=s.z+(s.tz-s.z)*f
-  const y=(ground(g,s.x,s.z)+s.y)*(1-f)+(ground(g,s.tx,s.tz)+.67)*f+(s.kind==='arrow'?5:s.kind==='shell'?10:31)*f*(1-f)
+  const y=(walkH(g,s.x,s.z)+s.y)*(1-f)+(walkH(g,s.tx,s.tz)+.67)*f+(s.kind==='arrow'?5:s.kind==='shell'?10:31)*f*(1-f)
   m.at(x,y,z,atan2(s.tx-s.x,s.tz-s.z))
   if(s.kind==='arrow')m.beam([0,0,-.7],[0,0,.54],.058,dark)
   else{

@@ -276,8 +276,48 @@ function rotunda(m){
  for(let i=0;i<6;i++)m.tube(sin(i*PI/3)*.755,15.2,cos(i*PI/3)*.755,.119,1.688,.111,6,chalk)
  steeple(m,0,16.861,0,1.172,2.1,bronze)
 }
+// The old foundations remain reserved for the forecourt. The starting
+// tower has an oak hoarding and a narrow slate roof above a stone hall.
+function towerHouse(m){
+ const back=turn(m)
+ m.mat=1
+ m.box(0,-1.8,0,6.42,2.52,5.51,ash,5.89)
+ m.box(0,.71,0,5.89,4.26,5.51,stone)
+ m.box(0,4.72,0,6.16,.22,5.76,chalk)
+ m.mat=3
+ m.box(0,4.94,0,6.44,1.77,6,cream)
+ m.box(0,6.68,0,6.44,3.04,6,cream,0)
+ pitch(m,6.64,0,7.44,3.41,6.84,slate)
+ for(let i=0;i<4;i++){
+  back(i*PI/2)
+  const d=i%2?3.22:3
+  m.mat=4
+  for(const y of [4.93,6.53])m.box(0,y,d,12.41-d*2,.18,.23,dark)
+  for(const j of [-2,-1,0,1,2]){
+   const x=j*1.35
+   m.box(x,4.96,d,.145,1.6,.176,oak)
+   m.beam([x,4.15,d-.31],[x,4.96,d+.054],.125,dark)
+   if(j<2)lancet(m,x+.68,5.29,d+.018,.46,.74)
+  }
+  for(const j of sides)lancet(m,j*1.97,2.29,d-.24,.33,.79)
+  if(i%2===0)pennant(m,0,7.06,d+.035,.87)
+ }
+ back()
+ portal(m,2.79)
+ turret(m,-2.61,-2.6,1.25,7.74,true)
+ for(const i of sides){
+  m.box(i*2.39,-.9,3.17,.23,1.89,.23,oak)
+  m.beam([i*2.39,.24,3.17],[i*2.39,1.04,2.74],.07,dark)
+ }
+ m.mat=0
+}
 export function stronghold(m,g,b){
  const k=b.kind
+ if(k==='keep'&&!g.tech?.yard&&!b.rampart){
+  m.at(b.x,ground(g,b.x,b.z),b.z,b.a)
+  towerHouse(m)
+  return true
+ }
  if(k==='keep'&&b.rampart){
   buildModel(m,g,b);adorn(m,g,b)
  }else if(!['center','castle','monument','wonder'].includes(k))return false

@@ -36,12 +36,17 @@ export async function friends(changed,note){
    const next=await post(room,head||{})
    if(head)backlog.shift()
    online=next.online;broken=false
-   const old=[...first.game.folk,...(first.game.raid?.foes||[]),...(first.game.rival?.folk||[]),...(first.game.boats||[])]
-   const units=[...next.game.folk,...(next.game.raid?.foes||[]),...(next.game.rival?.folk||[]),...(next.game.boats||[])]
+   const old=new Map([...first.game.folk,...(first.game.raid?.foes||[]),...(first.game.rival?.folk||[]),...(first.game.boats||[]),...(first.game.rival?.boats||[])].map(o=>[o.id,o]))
+   const units=[...next.game.folk,...(next.game.raid?.foes||[]),...(next.game.rival?.folk||[]),...(next.game.boats||[]),...(next.game.rival?.boats||[])]
    move=[]
    const now=performance.now()
    for(const u of units){
-    const from=old.find(o=>o.id===u.id)
+    const from=old.get(u.id)
+    // A hit can arrive near the end of the network update. Start each
+    // new visual strike once, keeping the server combat clock unchanged.
+    for(const field of ['flash','fired']){
+     if(u[field]!=null)u[field+'Cue']=from?.[field]===u[field]?from[field+'Cue']:next.game.time
+    }
     if(from&&Math.hypot(u.x-from.x,u.z-from.z)<10){
      // Blend the pose on the same timeline as the feet. Stop an old swing
      // at delivery instead of winding the tool backwards through the load.

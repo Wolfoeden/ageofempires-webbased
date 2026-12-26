@@ -1,7 +1,8 @@
 import {stand} from './revier.js'
 import {step,plan,start,command,cancel,route,tools,names,lookup} from '../tal/sim.js'
 import {distance,radius,ground} from '../tal/world.js'
-import {defend,challenge,fire} from './siege.js'
+import {clearOrders} from './ranks.js'
+import {battleOrder,defend,challenge,fire} from './siege.js'
 import {inside} from './wege.js'
 import {wildInit,wildStep,wildCommand} from './wild.js'
 
@@ -21,7 +22,7 @@ export const studies={
  mercy:study('church','Heilkunde','Priester heilen doppelt so schnell.',{food:45,wood:25}),
  gears:study('forge','Getriebebau','Schaltet die Belagerungswerkstatt frei.',{wood:35,stone:10},['charter']),
  masonry:study('academy','Mauerwerk','Mauern und Türme +50 % Haltbarkeit. Erlaubt einen Vorhof.',{wood:30,stone:20}),
- yard:study('keep','Burgvorhof','Neues Tor, zwei Türme, +350 Burghaltbarkeit und zweite Salve.',{wood:40,stone:45},['masonry'],12),
+ yard:study('keep','Burgvorhof','Baut die Turmburg zur Hauptburg mit Vorhof aus. +350 Trefferpunkte und eine zweite Salve.',{wood:40,stone:45},['masonry'],12),
  crown:study('keep','Kronrecht','Eröffnet schwere Artillerie und Pulverwaffen.',{food:85,wood:35},['charter','steel','@academy']),
  lever:study('workshop','Gegengewicht','Schaltet den zerlegbaren Tribok frei.',{wood:40,stone:20},['crown']),
  powder:study('academy','Schwarzpulver','Voraussetzung für gegossene Geschütze.',{food:50,stone:15},['crown']),
@@ -42,12 +43,14 @@ export const troops={
  treb:troop('workshop','treb','Zum Schießen aufbauen. 40 Reichweite.',{wood:85,stone:30},130,115,40,1.65,5.5,['lever'],10)
 }
 export const mount=study('tower','Turmkanone','Sprengschaden und 24 Reichweite.',{wood:25,stone:35},['cannon'],6)
+export const queueLimit=15
 export const upgrades={
+ stoneDeck:{...study('bridge','Steinbrücke','Breitere Fahrbahn, 30 % schneller und 450 zusätzliche Trefferpunkte.',{wood:20,stone:65},[],14),local:true},
  rampart:{...study('castle','Ringmauer','Verstärkt diese Burg um 300 Trefferpunkte und eine zusätzliche Pfeilsalve.',{wood:45,stone:75},['masonry'],12),local:true},
  citadel:{...study('castle','Zitadelle','Ein hoher Bergfried bringt 400 Trefferpunkte und 5 zusätzliche Reichweite.',{wood:70,stone:120},['crown'],18),local:true}
 }
 export const all={...studies,...troops,...upgrades,mount}
-export const hosts=(b,t)=>b.kind===t.at||b.kind==='center'&&(t===troops.worker||t===studies.charter||t===studies.crown)||b.kind==='keep'&&!!t.local
+export const hosts=(b,t)=>b.kind===t.at||b.kind==='center'&&(t===troops.worker||t===studies.charter||t===studies.crown)||b.kind==='keep'&&t.at==='castle'&&!!t.local
 export const completed=(g,b,k)=>k==='mount'?!!b.cannon:all[k]?.local?!!b[k]:!!g.tech[k]
 export const engine=k=>k==='treb'||k==='catapult'
 export const clean=g=>{
@@ -82,10 +85,23 @@ export function ready(g,b,k){
  if(!item.unit&&g.queue.some(q=>q.k===k&&(!(k==='mount'||item.local)||q.at===b.id)))return 'Bereits in Arbeit.'
  const need=missing(g,item,b)
  if(need.length)return 'Benötigt '+need.join(' und ')+'.'
- if(g.queue.filter(q=>q.at===b.id).length>=5)return 'Die Warteschlange ist voll.'
+ if(g.queue.filter(q=>q.at===b.id).length>=queueLimit)return 'Alle 15 Plätze belegt.'
  return ''
 }
-function enqueue(g,b,k){
+function enqueue(g,b,k,count=1){
+ if(count!==1&&!(count===5&&Object.hasOwn(troops,k)))return 'Ungültige Anzahl.'
+ if(count===5){
+  // A single, idempotent network order. Fill only the slots the player
+  // can still pay for. Never charge for the rejected part of a batch.
+  let added=0
+  for(;added<count;added++){
+   const error=enqueue(g,b,k)
+   if(error&&!added)return error
+   if(error)break
+  }
+  notice(g,added+' × '+names[k]+' in Ausbildung.')
+  return ''
+ }
  const error=ready(g,b,k)||pay(g,all[k].cost)
  if(error)return error
  const duration=trainingTime(g,all[k])
@@ -118,7 +134,7 @@ function complete(g,b,q){
    else g.tech[k]=true
    if(item.local||['yard','mount'].includes(k)){g.finished=k;g.rev++}
    for(const o of [...g.buildings,...g.folk])if(o.hp>0&&o.maxHp){
-    const amount=item.local&&o===b?(k==='rampart'?300:400):k==='yard'&&o.kind==='keep'?350:k==='masonry'&&['wall','tower'].includes(o.kind)?o.maxHp/2:k==='horses'&&['knight','rider'].includes(o.kind)?35:0
+    const amount=item.local&&o===b?(k==='stoneDeck'?450:k==='rampart'?300:400):k==='yard'&&o.kind==='keep'?350:k==='masonry'&&['wall','tower'].includes(o.kind)?o.maxHp/2:k==='horses'&&['knight','rider'].includes(o.kind)?35:0
     o.hp+=amount;o.maxHp+=amount
    }
  }
@@ -170,7 +186,7 @@ export function execute(g,c){
   return start(g,job,ids)
  }
  case 'cancel':cancel(g,id);return ''
- case 'queue':return enqueue(g,building,k)
+ case 'queue':return enqueue(g,building,k,c.count)
  case 'refund':{
   const q=g.queue.find(o=>o.id===id)
   if(!q)return 'Auftrag ist bereits beendet.'
@@ -210,22 +226,18 @@ export function execute(g,c){
    if(!validPoint(g,p))return 'Außerhalb des Tals.'
    const site=id&&lookup(g,id)
    if(id&&(!site||!['field','wood','stone'].includes(site.kind)))return 'Kein Arbeitsort.'
-   return command(g,ids,p,site||null,k)?'':'Kein Marsch möglich. Geräte zuerst abbauen.'
+   return command(g,ids,p,site||null,k)?'':'Kein Weg zum Ziel oder Gerät noch aufgestellt.'
  }
  case 'deploy':{
   let n=0
   for(const u of list)if(engine(u.kind)&&!u.setup&&!!u.deployed!==!!c.on){
-   u.path=[];u.setup=u.kind==='treb'?3.5:1.75;u.target=null;g.enginesChanging=true;n++
+   clearOrders(u);u.path=[];u.setup=u.kind==='treb'?3.5:1.75;u.target=null;g.enginesChanging=true;n++
   }
   return n?'':'Kein passendes Gerät bereit.'
  }
  case 'fire':return validPoint(g,p)?fire(g,list,point(p)):'Ungültiges Ziel.'
- case 'attack':{
-  const foes=g.raid?.foes||(g.contest&&g.rival?[...g.rival.buildings,...g.rival.folk,...(g.rival.boats||[])]:[])
-  if(!foes.some(o=>o.id===id&&o.hp!==0))return 'Kein Angriffsziel.'
-  for(const u of list)if(u.kind!=='worker'&&!u.setup){u.target=id;u.path=[];u.auto=true;u.repath=0}
-  return ''
- }
+ case 'attack':case 'assault':case 'stop':case 'form':
+  return battleOrder(g,op,list,id,validPoint(g,p)?point(p):null,k)
  case 'raid':return challenge(g,k)
  case 'withdraw':if(g.raid){g.raid.withdraw=true;return ''}break
  }

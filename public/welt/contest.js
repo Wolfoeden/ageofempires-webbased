@@ -2,7 +2,7 @@
 // No fixed capital zone, territory ownership, match timer or victory tile.
 import {camps} from './wege.js'
 import {distance} from '../tal/world.js'
-import {fight,protect} from './siege.js'
+import {fight,protect,struck} from './siege.js'
 import {advance,execute,clean,troops} from './rules.js'
 export function position(g,others,roll=Math.random()){
  const free=camps.filter(p=>others.every(s=>[...s.buildings,...s.folk,...s.jobs.map(j=>j.a)].every(o=>distance(p,o)>38)))
@@ -57,7 +57,7 @@ function impacts(g,world){
    let damage=s.damage*(s.id===o.id?1:1-.55*d/s.splash)
    if(troops[o.kind]&&other.tech.mail)damage*=.75
    if(o.kind==='knight'&&!s.pierce)damage*=.82
-   o.hp=Math.max(0,o.hp-damage);o.flash=g.time
+   o.hp=Math.max(0,o.hp-damage);struck(other,o,s.from)
   }
   return false
  })
@@ -94,7 +94,7 @@ export function contestStep(world,dt){
 }
 export function perspective(g){
  refresh(g)
- const r=g.rival,enemy=o=>({...o,enemy:true,side:r.owner(o).contest.side,path:o.path?.length?[1]:[],target:null})
- return {...g,rival:{buildings:r.buildings.map(b=>({...enemy(b),yard:!!r.owner(b).tech.yard})),sites:r.sites,folk:r.folk.map(enemy),boats:r.boats.map(enemy),
+ const r=g.rival,enemy=o=>({...o,enemy:true,side:r.owner(o).contest.side,path:o.path?.length?[1]:[],target:null,assault:undefined,guardAt:undefined,pursuit:undefined,contact:undefined,assailant:undefined,refuse:undefined})
+ return {...g,rival:{buildings:r.buildings.map(b=>({...enemy(b),yard:!!r.owner(b).tech.yard})),sites:r.sites,folk:r.folk.map(enemy),boats:r.boats.map(o=>({...enemy(o),aboard:undefined,boarding:undefined,landing:undefined,line:undefined})),
    jobs:r.jobs.map(({kind,parts,total,done,id})=>({kind,parts,total,done,id})),trees:r.trees,shots:r.shots}}
 }

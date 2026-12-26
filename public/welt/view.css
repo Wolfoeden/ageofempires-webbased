@@ -376,3 +376,49 @@ progress{width:205px;height:6px;accent-color:var(--gold)}
  #console #tray .tabs button{min-height:34px}
  #hud:has(#realm:not([hidden])) #controls{top:55px;bottom:auto}
 }
+
+/* The selection strip replaces the village dock. Only deliberate taps
+   open a drawer so the map and the minimap stay in reach. */
+#viewer:has(#realm:not([hidden])) #view{cursor:default;-webkit-touch-callout:none}
+#viewer.aiming #view{cursor:crosshair}
+#lasso{position:absolute;pointer-events:none;border:1.5px solid #fff3bd;box-shadow:0 0 0 1px #23291caf,inset 0 0 0 1px #2734276b;background:#baf3df2b}
+#console #orders{
+ display:flex;align-items:stretch;width:100%;padding:4px;
+ background:linear-gradient(180deg,#233748f7,#0e1925fa);
+ border:1px solid #dfb674;border-radius:5px;box-shadow:0 4px 13px #130e0a7d,0 0 0 2px #251b13,inset 0 0 0 3px #15181b
+}
+#orders button{min-width:0;min-height:58px;flex:1;flex-direction:column;gap:3px;color:#fff4db;font:16px/1 Georgia,serif;text-shadow:0 1px 2px #091016}
+#orders button+button{border-left:1px solid #ae99635e}
+#orders svg,#orders b{height:26px;width:32px;color:#efc57a;font:600 23px/26px Georgia,serif}
+#orders button[data-action=clear]{flex:0 0 44px}
+#orders button[data-action=clear] svg{width:24px}
+#orders button:hover{background:#ffdf9621}
+#orders button.on{background:#72572f88;box-shadow:inset 0 -2px #eac17d}
+#orders button[data-action=attackmode].on{background:#862f22}
+#orders button[data-action=attackmode] svg{color:#ffae8b}
+#console #tray .armylist{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;margin:9px 0}
+#console #tray .armylist button{display:flex;flex-direction:row;justify-content:space-between;padding:8px 10px;text-align:left}
+#console #tray .armylist em{font:600 16px Georgia,serif}
+#console #tray .stances{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+#console #tray .stances button{padding:9px 5px;justify-content:flex-start;gap:5px;font:17px Georgia,serif}
+#console #tray .stances svg{width:36px;height:29px;color:#ecc478}
+#console #tray .stances em{font:13px/1.3 system-ui,sans-serif;display:block;margin-top:3px;color:#eedfc8}
+#console #tray .slots{display:flex;justify-content:space-between;color:#efcf90;font-size:14px;margin:8px 0}
+#console #tray .study .buy{display:flex;flex:0 0 45%;gap:4px}
+#console #tray .study .buy button{flex:1;min-width:0;padding:7px 4px}
+#console #tray .study .buy button.five{flex:0 0 42px;color:#f8d294;font-weight:600}
+#console #tray .queue{display:flex;overflow-x:auto;gap:5px;padding-bottom:5px}
+#hud:has(#orders:not([hidden])) #atlas{visibility:visible;opacity:1}
+#hud:has(#orders:not([hidden])) #controls{bottom:var(--pad);top:auto}
+@media(max-width:850px){
+ #hud:has(#orders:not([hidden])) :is(#atlas,#controls){bottom:calc(82px + env(safe-area-inset-bottom))}
+ #hud:has(#orders:not([hidden])):has(#tray:not([hidden])) #atlas{visibility:hidden}
+ #orders button{font-size:clamp(13px,3.8vw,16px);min-height:53px}
+ #console #tray .study .buy{flex-basis:50%}
+}
+@media(max-height:520px){
+ #orders button{min-height:42px;font-size:14px}
+ #orders svg,#orders b{height:21px;font-size:19px;line-height:21px}
+ #hud:has(#orders:not([hidden])) #controls{top:55px;bottom:auto}
+ #console #tray .stances button{font-size:15px}
+}

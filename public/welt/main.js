@@ -1,3 +1,4 @@
+import {boxGesture} from './selection.js'
 import {W,H,places,landscape,clamp,sin,cos,min,max,exp,abs,round,PI,atan2,hypot,smooth,mix,camera} from './world.js'
 import {$,spots,hud} from './ui.js'
 
@@ -103,7 +104,7 @@ async function start(){
    places.home=width()<height()?{...home,d:116,p:.635}:home
    places.field=field;name='home'
    pose={...places.home};goal={...pose}
-   play=await kingdom(g,jump,touch)
+   play=await kingdom(g,jump,touch,()=>here(),()=>name==='home'&&!gesture)
    if(play.g.contest){pose={...places.home};goal={...pose}}
    $('mode').textContent=renderMode+' · 9,216 × 6,144 km · Falkenfurt'
    setInterval(()=>{if(now()-last>85)tick()},96)
@@ -250,6 +251,19 @@ function showHUD(visible){
 }
 function bind(){
  const map=$('map')
+ const frame=$('lasso')
+ const box=boxGesture(b=>{
+   frame.hidden=!b
+   if(b)Object.assign(frame.style,{left:b.x+'px',top:b.y+'px',width:Math.max(4,b.w)+'px',height:Math.max(4,b.h)+'px'})
+ })
+ const menu=()=>!$('hud').hidden
+ const current=()=>here()
+ const release=e=>{contacts.delete(e.pointerId);track()}
+ const cancel=e=>{box.cancel();release(e)}
+ const pointOnMap=e=>{
+   const b=$('marker').getBoundingClientRect()
+   return {x:(e.clientX-b.left)/b.width*W,z:(e.clientY-b.top)/b.height*H}
+ }
  for(const b of spots)b.onclick=()=>jump(b.dataset.place)
  $('help').onclick=()=>{keys.clear();play?.pause();$('info').showModal()}
  $('info').onclose=()=>{last=0;touch()}
@@ -272,12 +286,15 @@ function bind(){
   }
  }
  function locate(e){
-   const b=$('marker').getBoundingClientRect()
-   goal.x=(e.clientX-b.left)/b.width*W;goal.z=(e.clientY-b.top)/b.height*H
+   Object.assign(goal,pointOnMap(e))
    if(goal.d>3400){goal.d=1830;goal.p=.81}
    name='';zoomLock=null;touch()
  }
- map.onpointerdown=e=>{map.setPointerCapture(e.pointerId);locate(e)}
+ map.oncontextmenu=e=>e.preventDefault()
+ map.onpointerdown=e=>{
+  if(e.button===2&&play){play.orderMap(pointOnMap(e));touch();return}
+  map.setPointerCapture(e.pointerId);locate(e)
+ }
  map.onpointermove=e=>{if(map.hasPointerCapture(e.pointerId))locate(e)}
  map.onclick=e=>{if(!e.detail)jump('all')}
  view.addEventListener('wheel',e=>{
@@ -286,20 +303,40 @@ function bind(){
   zoom(exp(clamp(n*(e.ctrlKey?.009:.0019),-.59,.59)),e.clientX,e.clientY)
  },{passive:false})
  view.oncontextmenu=e=>e.preventDefault()
+ view.ondblclick=e=>e.preventDefault()
  view.onpointerdown=e=>{
   view.setPointerCapture(e.pointerId)
-  contacts.set(e.pointerId,[e.clientX,e.clientY,e.button===2||e.button===1||e.altKey,e.clientX,e.clientY,now()])
-  if(contacts.size>1)for(let f of contacts.values())f[5]=-1e8
+  contacts.set(e.pointerId,[e.clientX,e.clientY,e.button===2||e.altKey,e.clientX,e.clientY,now()])
+  if(contacts.size>1){
+   box.cancel()
+   for(const f of contacts.values())f[5]=-1e8
+  }else if(menu()&&play?.canSelect&&e.button===0&&!e.altKey)box.begin(e)
   track()
  }
- view.onpointermove=e=>{drag(e);if(!gesture&&e.pointerType==='mouse')play?.hover(here(),e.clientX,e.clientY)}
+ view.onpointermove=e=>{
+   if(box.move(e))return
+   if(contacts.size===1){
+    const a=contacts.get(e.pointerId)
+    if(a&&a[5]>-1e7){
+     if(hypot(a[3]-e.clientX,a[4]-e.clientY)<(e.pointerType==='mouse'?5:10))return
+     a[5]=-1e8
+    }
+   }
+   drag(e)
+   if(!gesture&&e.pointerType==='mouse')play?.hover(here(),e.clientX,e.clientY)
+ }
  view.onpointerup=e=>{
    const a=contacts.get(e.pointerId)
    if(!a)return
    const x=e.clientX,y=e.clientY
-   if(!a[2]&&now()-a[5]<360&&hypot(x-a[3],y-a[4])<7){
-     if($('hud').hidden)showHUD(true)
-     else if(play?.click(here(),x,y,e.shiftKey)){wasTap=0;touch()}
+   const b=box.finish(e),finger=e.pointerType!=='mouse'
+   if(b){
+     if(menu())play?.selectBox(current(),b,e.shiftKey)
+     wasTap=0;touch()
+   }else if(!e.altKey&&e.button!==1&&a[5]>-1e7&&hypot(x-a[3],y-a[4])<(finger?11:6)){
+     if(!menu())showHUD(true)
+     else if(play?.click(here(),x,y,e.shiftKey,{finger,right:e.button===2})){wasTap=0;touch()}
+     else if(a[2])wasTap=0
      else if(now()-wasTap<340&&hypot(x-lastX,y-lastY)<26){
         const hit=here().cast(x,y)
         if(hit){
@@ -309,13 +346,22 @@ function bind(){
         wasTap=0
      }else{wasTap=now();lastX=x;lastY=y}
    }
-   contacts.delete(e.pointerId);track()
+   release(e)
  }
- view.onlostpointercapture=e=>{contacts.delete(e.pointerId);track()}
+ view.onpointercancel=cancel
+ view.onlostpointercapture=e=>{if(contacts.has(e.pointerId))cancel(e)}
  const press=e=>e.key==='='?'+':e.key.toLowerCase()
  addEventListener('keydown',e=>{
-  if($('info').open||e.metaKey||e.ctrlKey||e.altKey)return
+  if($('info').open||e.target.matches('input,textarea,[contenteditable=true]'))return
   const key=press(e)
+  if(play&&/^[1-9]$/.test(key)&&!e.altKey&&!e.metaKey){
+    e.preventDefault()
+    if(!e.repeat)play.group(+key,e.ctrlKey,e.shiftKey)
+    return
+  }
+  if(e.metaKey||e.ctrlKey||e.altKey)return
+  if(key==='escape')box.cancel()
+  if(!e.repeat&&play?.shortcut(key)){e.preventDefault();touch();return}
   if(['w','a','s','d','r','f','q','e','+','-','shift','arrowleft','arrowup','arrowright','arrowdown'].includes(key)){
     e.preventDefault();keys.add(key);touch()
   }else if(!e.repeat){
@@ -327,7 +373,7 @@ function bind(){
   }
  })
  addEventListener('keyup',e=>keys.delete(press(e)))
- addEventListener('blur',()=>{keys.clear();contacts.clear();gesture=null})
+ addEventListener('blur',()=>{box.cancel();keys.clear();contacts.clear();gesture=null})
  addEventListener('resize',()=>{if(name==='all')goal.d=fit()*.94;touch()})
  document.addEventListener('visibilitychange',()=>{if(!document.hidden){last=0;touch()}else play?.pause()})
 }

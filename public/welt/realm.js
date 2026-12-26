@@ -1,3 +1,4 @@
+import {bridgeModel} from './bruecken.js'
 import {stronghold} from './burgen.js'
 import {fordMarkers} from './wege.js'
 import {clearGround} from './revier.js'
@@ -6,7 +7,7 @@ import {bustle} from './alltag.js'
 import {adorn} from '../tal/baukunst.js'
 import {yards} from '../tal/hof.js'
 import {copses,footpaths,meadow} from './haine.js'
-import {ground,rng,radius,distance} from '../tal/world.js'
+import {walkH,ground,rng,radius,distance} from '../tal/world.js'
 import {Mesh,rgb,stone,oak,ash,tint} from '../tal/mesh.js'
 import {buildModel} from '../tal/town.js'
 import {activity} from '../tal/life.js'
@@ -16,7 +17,7 @@ export const X=4892,Z=3392,U=2.6
 export const home={x:X-15,z:Z-1,d:132,p:.68,a:.32}
 export const field={x:X+178,z:Z-148,d:101,p:.84,a:0}
 export const local=p=>({x:(p.x-X)/U,z:(p.z-Z)/U})
-export const project=(cam,g,p,dy=0)=>cam.project(X+p.x*U,(ground(g,p.x,p.z)+dy)*U,Z+p.z*U)
+export const project=(cam,g,p,dy=0)=>cam.project(X+p.x*U,((p.kind==='boat'?ground:walkH)(g,p.x,p.z)+dy)*U,Z+p.z*U)
 export const key='ff:reich:plateau:1'
 // The terrain is personal to this valley. Replay an ordered history against
 // the original height samples, once per renderer, including on restore.
@@ -172,6 +173,7 @@ export function structures(g,focus={x:0,z:0,village:true}){
    m.at(b.x,ground(g,b.x,b.z),b.z)
    for(let j=0;j<7;j++)m.lump(rnd()*1.8-.9,.2,rnd()-.5,.42,.3,.38,ash,rnd)
   }else if(b.kind==='harbor')harborModel(m,g,b)
+  else if(b.kind==='bridge')bridgeModel(m,g,b)
   else if(!stronghold(m,estate,b)){buildModel(m,estate,b);adorn(m,estate,b)}
   if(b.enemy)for(let k=start;k<m.n;k+=7)if(m.data[k+5]>m.data[k+3]*1.23){
    const f=m.data[k+5];m.data[k+3]=f*1.14;m.data[k+4]=f*.38;m.data[k+5]=f*.31

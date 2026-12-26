@@ -1,5 +1,6 @@
 // Playable coordinates use the original village as their origin. The mirrored
 // landscape beyond these bounds is a backdrop, never part of a path.
+import {openSpan,bridgeHit} from './bruecken.js'
 import {radius,rng,smooth,clamp} from '../tal/world.js'
 import {oak,stone,tint,cream} from '../tal/mesh.js'
 const {abs,ceil,round,hypot,min,max}=Math
@@ -62,13 +63,14 @@ export function passes(y,wet){
 // Two lines of pale bollards and scattered gravel mark the passable water.
 export function fordMarkers(m,g){
  if(!g.water)return
- const rand=rng(182)
+ const rand=rng(182),bridges=g.buildings.concat(g.rival?.buildings||[]).filter(o=>o.kind==='bridge'&&o.hp!==0)
  for(const {ax,az,bx,bz} of fords){
    const n=ceil(hypot(bx-ax,bz-az)/3.2)
    for(let j=0;j<=n;j++){
      const x=ax+(bx-ax)*j/n,z=az+(bz-az)*j/n
      for(const side of [-1,1]){
        const u=x+(ax===bx?side*3.9:0),v=z+(az===bz?side*3.9:0)
+       if(bridges.some(b=>bridgeHit(b,{x:u,z:v},.52)))continue
        m.at(u,g.surface(u,v),v)
        m.mat=4
        const h=j&&j<n?.62:1.75
@@ -78,6 +80,7 @@ export function fordMarkers(m,g){
      m.mat=0
      for(let i=0;i<4;i++){
        const t=rand()*6.5-3.25,u=x+(ax===bx?t:rand()),v=z+(az===bz?t:rand())
+       if(bridges.some(b=>bridgeHit(b,{x:u,z:v},.52)))continue
        m.at(u,g.surface(u,v),v)
        m.lump(0,-.12,0,.56,.14+.14*rand(),.43,tint(stone,.84+rand()*.45),rand,4)
      }
@@ -98,18 +101,20 @@ function navigation(g){
  }
  if(v.rev!==g.rev||v.rival!==g.rival?.rev){
    v.rev=g.rev;v.rival=g.rival?.rev
-   v.walls=new Set();v.trails=[]
+   v.walls=new Set();v.decks=new Set();v.trails=[]
    for(const b of [...g.buildings,...(g.rival?.buildings||[])]){
     if(b.hp===0||b.kind==='field')continue
+    if(b.kind==='bridge'){openSpan(b,(x,z)=>v.decks.add(key(x,z)));continue}
     const r=b.kind==='wall'?max(1.05,(b.w||1.8)*.5+.45):(radius[b.kind]||1.1)+.16
     for(let i=ceil(b.x-r);i<=b.x+r;i++)for(let j=ceil(b.z-r);j<=b.z+r;j++){
      if((i-b.x)**2+(j-b.z)**2<=r*r)v.walls.add(key(i,j))
     }
    }
  }
- const {pages,walls}=v
+ const {pages,walls,decks}=v
  function clear(x,z){
    if(x< -1881||x>1661||z< -1304||z>1057||walls.has(key(x,z)))return false
+   if(decks.size&&decks.has(key(x,z)))return true
    const chunk=(x>>5)+(z>>5)*128
    let map=pages.get(chunk)
    if(!map)pages.set(chunk,map=new Uint8Array(1024))

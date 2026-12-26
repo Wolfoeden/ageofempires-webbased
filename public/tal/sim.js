@@ -1,4 +1,6 @@
-import {inside as inValley,march} from '../welt/wege.js'
+import {planBridge,bridgeBlocks,approaches,deckSpeed,washedOut} from '../welt/bruecken.js'
+import {ranks,clearOrders} from '../welt/ranks.js'
+import {inside as inValley,march,ford} from '../welt/wege.js'
 import {harborSite} from '../welt/wild.js'
 import {stand} from '../welt/revier.js'
 import {sin,cos,hypot,sqrt,abs,min,max,PI,atan2,floor,round,rng,clamp,smooth,ground,walkH,radius,plain,bridge,shore,distance,fortR,segment,roadDist} from './world.js'
@@ -8,6 +10,7 @@ export const tools={
  battery:{name:'Feldkatapult',cost:{wood:65,stone:25},req:'gears'},
  monument:{name:'Denkmal',cost:{wood:25,stone:65},req:'charter'},
  wonder:{name:'Weltwunder',cost:{wood:340,stone:480},req:'crown'},
+ bridge:{name:'Holzbrücke',cost:{wood:80,stone:15}},
  harbor:{name:'Hafen',cost:{wood:70,stone:15}},
  barracks:{name:'Kaserne',cost:{wood:45,stone:10}},
  range:{name:'Schießplatz',cost:{wood:55}},
@@ -107,14 +110,13 @@ function go(g,u,target){
 }
 export function command(g,ids,p,site=null,formation='line'){
  const list=g.folk.filter(u=>ids.includes(u.id)&&!u.task&&!u.deployed&&!u.setup&&u.hp!==0)
+ const slots=ranks(list,p,formation)
  let count=0
  list.forEach((u,i)=>{
-   const w=formation==='line'?min(8,list.length):Math.ceil(sqrt(list.length))
-   const lx=i%w-(min(w,list.length-floor(i/w)*w)-1)*.5
-   const goal=site?site:formation==='wedge'?plain(p.x+(i%2?1:-1)*Math.ceil(i*.5)*1.34,p.z+Math.ceil(i*.5)*1.34):plain(p.x+1.23*lx,p.z+1.28*floor(i/w))
+   const goal=site||slots[i]
    if(site&&u.kind!=='worker'||!go(g,u,goal))return
    if(u.load)g.stock[u.load]+=u.amount
-   u.auto=false;u.target=null;u.hunt=null;u.load=null;u.job=site?.id||null;u.timer=site?1.64:0;count++
+   clearOrders(u);u.hunt=null;u.load=null;u.job=site?.id||null;u.timer=site?1.64:0;count++
  })
  return count
 }
@@ -149,6 +151,7 @@ export function plan(g,kind,a,b=a,bend=null){
  if(tools[kind].req&&!g.tech?.[tools[kind].req])return fail('Erst die nötige Forschung abschließen.')
  if(kind==='wonder'&&[...g.buildings,...g.jobs].some(o=>o.kind==='wonder'&&o.hp!==0))return fail('Ein Weltwunder pro Reich.')
  if(kind!=='wall'&&len>.0001)return fail('Wähle einen einzelnen Bauplatz.')
+ if(kind==='bridge')return planBridge(g,out,radius)
  if(arc&&len<2)return fail('Wähle zwei verschiedene Enden.')
  const earth=['level','raise','cut'].includes(kind)
  let target
@@ -171,6 +174,7 @@ export function plan(g,kind,a,b=a,bend=null){
    if(!g.surface&&(abs(p.x)>65||abs(p.z)>65))return fail('Zu nah am Talrand.')
    if(!g.blocked&&bridge(p.x,p.z))return fail('Die Brücke muss begehbar bleiben.')
    const r=earth?(g.surface?4.7:3.1):kind==='wall'?.52:kind==='clear'?0:radius[kind]
+   if(kind!=='clear'&&bridgeBlocks(g,p,r))return fail('Der Brückenzugang muss frei bleiben.')
    if(g.surface&&!inValley(p,r))return fail('Zu nah am Kartenrand.')
    if(kind==='harbor'){
     const error=harborSite(g,p)
@@ -209,17 +213,31 @@ export function start(g,work,ids=[]){
  const id=g.next++,crew=[]
  for(const u of hands){
   const spot=parts[min(parts.length-1,crew.length)]
-  const offset=crew.length*2.39
-  const to=parts.length===1?plain(spot.x+sin(offset)*1.15,spot.z+cos(offset)*1.15):spot
-  const path=route(g,u,to)
-  if(!path||kind!=='wall'&&distance(path.at(-1)||u,spot)>3.2)continue
+  let path
+  if(kind==='bridge'){
+   // Only the first builder chooses a bank. Other workers join that crew.
+   for(const bank of work.bank?[work.bank]:approaches(spot,u)){
+    const offset=[0,-1,1][crew.length],pt=plain(bank.x+(spot.a?offset:0),bank.z+(spot.a?0:offset))
+    const attempt=route(g,u,pt)
+    if(!attempt||distance(attempt.at(-1)||u,bank)>2.6)continue
+    path=attempt;work.bank=bank
+    spot.reverse=spot.a?bank.z>spot.z:bank.x>spot.x
+    break
+   }
+   if(!path)continue
+  }else{
+   const offset=crew.length*2.39
+   const to=parts.length===1?plain(spot.x+sin(offset)*1.15,spot.z+cos(offset)*1.15):spot
+   path=route(g,u,to)
+   if(!path||kind!=='wall'&&distance(path.at(-1)||u,spot)>3.2)continue
+  }
   u.path=path;u.rev=g.rev
   u.task=id;u.blockedAt=null;u.hunt=null;crew.push(u.id)
   if(crew.length>=min(5,parts.length+2))break
  }
  if(!crew.length)return 'Kein freier Bauer kann diese Stelle erreichen.'
  for(const k in cost)g.stock[k]-=cost[k]
- const labor={battery:13,center:26,castle:44,monument:18,wonder:96,harbor:20}
+ const labor={battery:13,center:26,castle:44,monument:18,wonder:96,harbor:20,bridge:26}
  g.jobs.push({...work,id,crew,done:0,total:kind==='wall'?2.15*parts.length: labor[kind]||(radius[kind]&&kind!=='field'?16:8)})
  return ''
 }
@@ -239,7 +257,12 @@ function end(g,j,ok){
     g.edits.push({kind,x:a.x,z:a.z,y:ground(g,a.x,a.z),dy:kind==='raise'?1.72:-1.72})
    }else{
     for(const p of j.parts){
-      g.buildings.push({...p,id:g.next++})
+      const b={...p,id:g.next++}
+      if(kind==='bridge'){
+       b.hp=b.maxHp=300
+       for(const end of approaches(b,b))for(const t of g.trees)if(!t.cut&&distance(t,end)<3.9)t.cut=true
+      }
+      g.buildings.push(b)
       if(kind==='wall'||kind==='harbor')for(const o of g.trees)if(!o.cut&&distance(o,p)<(kind==='harbor'?radius.harbor+.45:1.25))o.cut=true
     }
    }
@@ -281,7 +304,7 @@ function walk(g,u,dt){
  const p=u.path[0],d=distance(u,p)
  if(!d){u.path.shift();return}
  const slope=clamp((walkH(g,p.x,p.z)-walkH(g,u.x,u.z))/d,0,1.3)
- const speed=(u.speed|| (u.kind==='knight'?3.76:2.73))*(!g.blocked&&roadDist(u.x,u.z)<.25?1.26:1)/(1+.58*slope)
+ const speed=(u.speed|| (u.kind==='knight'?3.76:2.73))*(g.surface?deckSpeed(g,u.x,u.z):roadDist(u.x,u.z)<.25?1.26:1)/(1+.58*slope)
  const f=min(1,speed*dt/d)
  u.angle=atan2(p.x-u.x,p.z-u.z)
  u.walk+=f*d*3.18;u.x+=(p.x-u.x)*f;u.z+=(p.z-u.z)*f
@@ -330,6 +353,10 @@ export function step(g,dt){
  const rate=p=>monuments.some(m=>m.hp!==0&&distance(m,p)<=25)?1.3:1
  for(const u of g.folk){
    if(u.hp===0)continue
+   if(g.contest&&u.rev!==g.rev){
+     const bank=washedOut(g,u)
+     if(bank&&!ford(u.x,u.z)){u.path=[bank];u.rev=g.rev;clearOrders(u)}
+   }
    if(u.path.length){
      if(u.rev!==g.rev){const end=u.path.at(-1);u.path=route(g,u,end)||[];u.rev=g.rev}
      if(u.path.length){walk(g,u,dt);continue}
@@ -337,7 +364,7 @@ export function step(g,dt){
    if(u.task){
     const j=g.jobs.find(j=>j.id===u.task)
     if(!j){u.task=null;continue}
-    const k=min(j.parts.length-1,floor(j.done/j.total*j.parts.length)),p=j.parts[k]
+    const k=min(j.parts.length-1,floor(j.done/j.total*j.parts.length)),p=j.bank||j.parts[k]
     if(j.kind!=='wall'&&distance(u,p)>3.2){
      // A change of terrain or a new wall can cut a route after departure.
      // Only a living worker within reach can advance a foundation.
@@ -348,7 +375,8 @@ export function step(g,dt){
       u.at=k;u.working=j.id
       if(distance(u,p)>2.6&&go(g,u,p))continue
     }
-    u.angle=atan2(p.x-u.x,p.z-u.z);j.done+=dt*rate(p)
+    const facing=j.bank?j.parts[0]:p
+    u.angle=atan2(facing.x-u.x,facing.z-u.z);j.done+=dt*rate(p)
     continue
    }
    if(!u.job&&!u.load)continue
