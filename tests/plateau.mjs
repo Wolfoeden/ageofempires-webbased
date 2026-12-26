@@ -22,7 +22,7 @@ for(const [w,h] of [[1440,840],[389,849],[796,380]]){
 }
 console.log('PASS: income and picking on real plateau')
 assert(plan(g,'house',{x:0,z:-4}).error)
-assert(plan(g,'field',{x:100,z:0}).error)
+assert(plan(g,'field',{x:2000,z:0}).error)
 for(const [kind,x,z,b] of [['field',-4,14],['house',6,16],['tower',-24,0],['wall',-20,-24,{x:11,z:-18}]]){
  const prev=g.buildings.length
  const job=plan(g,kind,{x,z},b)

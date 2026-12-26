@@ -114,6 +114,7 @@ export function raster(g,textures){
   seq++
   if((g.applied||0)!==terrainVersion){terrainVersion=g.applied;cache.clear();fixed=null}
   const {w,h,cx,cz,ex,ey,ez,fx,fz,k,l,ux,uz,focal}=cam
+  const [ox,,oz]=objects?.[2]?.center||[4892,193,3392]
   const sig=[w,h,ex,ey,ez,cx,cz,k].join()
   if(objects&&!fast&&fixed&&old===objects[0]&&sig===signature){
     const buffer=fixed.p.slice(),depth=fixed.d.slice()
@@ -182,8 +183,8 @@ export function raster(g,textures){
        }
       }
     }
-    if(objects?.[2]&&abs(x-4892)<190&&abs(z-3392)<190){
-      const offset=4*((512+(x-4892)*7/2.6|0)+(512+(z-3392)*7/2.6|0)*1024)
+    if(objects?.[2]&&abs(x-ox)<190&&abs(z-oz)<190){
+      const offset=4*((512+(x-ox)*7/2.6|0)+(512+(z-oz)*7/2.6|0)*1024)
       const fleck=S[4*(((x*128)&511)+512*((z*128)&511))+1]-128
       const light=objects[2][offset]/255,dust=clamp(objects[2][offset+1]*(1+fleck*.0038)/255)
       const exposure=1+fleck*.0023

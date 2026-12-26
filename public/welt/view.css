@@ -287,3 +287,92 @@ progress{width:205px;height:6px;accent-color:var(--gold)}
  #dock button{letter-spacing:-.25px}
  #stock span{padding-inline:4px}
 }
+/* The command bar has five permanent positions. All submenu actions live
+   above them, with a consistent left edge and a single scroll surface. */
+#homeland img{display:block;object-fit:contain}
+#homeland{background:none;box-shadow:none;min-width:34px}
+#homeland:hover{filter:brightness(1.16)}
+#hud:has(#realm[hidden]) #homeland{pointer-events:none}
+#console{width:min(506px,calc(100vw - 20px));max-width:none;gap:7px;translate:none;transform:translateX(-50%)}
+#console #dock,#console #tray{
+ border:1px solid #e0b774;border-radius:5px;
+ background:repeating-linear-gradient(5deg,#00000008 0 1px,transparent 1px 3px),linear-gradient(180deg,#223344,#0e1925 92%);
+ box-shadow:0 4px 13px #130e0a7d,0 0 0 2px #251b13,inset 0 0 0 3px #15181b,inset 0 0 0 4px #a7854a80
+}
+#console #dock{width:100%;display:grid;grid-template-columns:1fr 1.23fr 1fr 1fr 1fr;padding:5px}
+#console #dock button{
+ width:auto;max-width:none;min-width:0;min-height:64px;font:normal 16px/1.05 Georgia,serif;
+ letter-spacing:0;text-shadow:0 1px 2px #000;padding:4px 0 6px;gap:2px;border-radius:0;color:#f6e8c8;
+}
+#console #dock button+button{border-left:1px solid #dbc38f45}
+#console #dock svg.sign{width:37px;height:37px;filter:drop-shadow(0 2px 2px #050607)}
+#console #dock button.on{background:linear-gradient(170deg,#b1442c,#6c1f1b 80%);box-shadow:inset 0 0 0 1px #deac65,inset 0 1px 8px #2b0d0a;color:#fff4d2}
+#console #tray{position:relative;inset:auto;width:100%;max-width:100%;min-width:0;padding:16px 18px;font:15px/1.35 system-ui,sans-serif;max-height:min(480px,calc(100dvh - 260px));scrollbar-width:thin;scrollbar-color:#b19669 #171f27}
+#console #tray h3{margin:0 32px 8px 0;font:normal 22px/1.15 Georgia,serif;color:#f2d89e}
+#console #tray p{font-size:14px;line-height:1.38;color:#ece7df}
+#console #tray button{font-size:14px;min-height:42px;border-radius:3px;white-space:normal;overflow-wrap:anywhere;flex-shrink:1;min-width:0}
+#console #tray button[data-action=close]{font:normal 26px/1 Georgia,serif;color:#edcf94;padding:0;min-width:40px;top:3px;right:5px}
+#console #tray .tabs{margin:0 0 6px;display:grid;grid-auto-flow:column;grid-auto-columns:1fr}
+#console #tray .tabs button{white-space:nowrap;min-height:39px;padding:4px 0;color:#c9d0d4;font-weight:500;letter-spacing:-.25px}
+#console #tray .tabs button.on{color:#ffe09f;background:#a5793426;box-shadow:inset 0 -2px #eac17d}
+#console #tray .study button{flex:0 1 36%;min-width:92px}
+#console #tray .study>div{flex:1;min-width:0;overflow-wrap:anywhere}
+#console #tray .study strong{font-weight:normal;font-size:17px}
+#console #tray .study span{margin:2px 0 1px}
+#console #tray .study{border-color:#d6b97d40}
+#console #tray .catalog{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:12px}
+#console #tray .catalog button{display:flex;flex-direction:row;align-items:center;justify-content:flex-start;gap:8px;min-height:62px;padding:7px 3px;text-align:left;background:transparent;border:0;border-bottom:1px solid #c8a6673d;font:normal 17px/1.2 Georgia,serif;letter-spacing:-.2px}
+#console #tray .catalog button span{min-width:0;hyphens:auto}
+#console #tray .catalog button em{display:block;font:normal 13px/1.35 system-ui,sans-serif;margin-top:3px;font-variant-numeric:tabular-nums}
+#console #tray .catalog svg{width:36px;height:36px}
+#console #tray .catalog button.locked svg{filter:grayscale(.8);opacity:.64}
+#console #tray .catalog button.locked{color:#d5cbbd}
+#console #tray .catalog button.locked em{color:#eab99b}
+#console #tray .catalog button:hover{background:#ffde981c}
+#console #tray button.primary{background:#27524d;border-color:#94af90}
+#console #tray button:disabled{opacity:.68}
+#console #tray .row{gap:7px}
+#console #tray .row button{flex:1 1 auto;padding:7px 10px}
+#console #tray .row:empty{display:none}
+#console #tray[data-placing=yes]{width:min(100%,405px)}
+#console #tray[data-placing=yes] h3{margin-bottom:4px}
+#console #tray input{font-size:16px}
+#console #tray .queue button{flex:none}
+#hud:has(#realm:not([hidden])) :is(#stock,#company,.stack,aside>*,#north,#map){background:linear-gradient(155deg,#223142fa,#0c161ff5);border-color:#cba668}
+#hud:has(#realm:not([hidden])) #company{font-weight:500;color:#f6dfac}
+@media(min-width:1120px) and (min-height:680px){
+ #console #tray:is([data-panel=tech],[data-panel=sortie],[data-panel=detail]){position:fixed;inset:auto auto calc(16vh + 62px) calc(50% - 50vw + 22px);width:min(375px,30vw);max-height:calc(84dvh - 225px)}
+}
+@media(max-width:760px){
+ #console{width:min(490px,calc(100vw - 16px))}
+ #console #dock button{font-size:clamp(13px,3.8vw,16px);min-height:55px;gap:2px;padding:2px 0 4px}
+ #console #dock svg.sign{width:32px;height:32px}
+ #console #tray{padding:13px 15px;max-height:min(45dvh,385px)}
+ #console #tray h3{font-size:19px;margin-bottom:4px}
+ #console #tray .tabs button{font-size:clamp(12px,3.4vw,14px)}
+ #console #tray .catalog{column-gap:8px}
+ #console #tray .catalog button{font-size:16px;gap:6px;min-height:60px;padding:6px 1px}
+ #console #tray .catalog button em{font-size:12px}
+ #console #tray .catalog svg{width:29px;height:29px}
+ #hud:has(#realm:not([hidden])) :is(#atlas,#controls){bottom:calc(85px + env(safe-area-inset-bottom))}
+ #hud:has(#tray:not([hidden])) #controls{bottom:auto}
+ #console #tray .study button{padding:6px}
+}
+@media(max-width:370px){
+ #console #tray .catalog svg{display:none}
+ #console #tray .tabs button{letter-spacing:-.6px}
+ #console #tray .catalog{column-gap:6px}
+ #console #tray .catalog button{font-size:15px}
+ #console #tray .catalog button em{font-size:12px}
+ #console #tray .study button{min-width:78px}
+}
+@media(max-height:520px){
+ #console{width:min(475px,calc(100vw - 126px));bottom:7px}
+ #console #dock button{font-size:13px;min-height:41px;flex-direction:row;gap:3px;padding:4px 0}
+ #console #dock svg.sign{width:23px;height:23px}
+ #console #tray{max-height:calc(100dvh - 138px);padding:11px 15px}
+ #console #tray h3{font-size:18px;margin-bottom:2px}
+ #console #tray .catalog button{min-height:52px;padding:4px}
+ #console #tray .tabs button{min-height:34px}
+ #hud:has(#realm:not([hidden])) #controls{top:55px;bottom:auto}
+}

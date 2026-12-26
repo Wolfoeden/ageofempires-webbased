@@ -62,6 +62,13 @@ function appleTree(m,r,h,c,near){
  }
 }
 export function copses(m,g){
+ if(g.contest){
+  for(const t of g.trees.concat(g.rival?.trees||[]))if(t.orchard&&!t.cut){
+   m.at(t.x,ground(g,t.x,t.z),t.z)
+   appleTree(m,rng(t.id),t.h,foliage[t.id%7],true);m.finish()
+  }
+  return
+ }
  const taken=[...g.sites,...g.buildings,...g.trees.filter(t=>!t.cut),...g.edits]
  function room(x,z,size){
    for(const o of taken){
@@ -73,24 +80,16 @@ export function copses(m,g){
  const r=rng(7742)
  // Sheltered orchards and thickets at the edge of the clearing. Preserve
  // open breaks for the quarry, the meadow and the footway to the timber.
- const groups=[[-19,-10,5,6],[-25,-3,5,5],[-31,8,7,6],[-27,20,6,6],[-11,25,5,4],
-  [9,-19,8,9],[26,-4,6,6],[24,4,4,4],[-1,-23,10,7],[-19,-24,8,10],[-33,-18,8,7],
-  [17,-33,10,8],[-46,-6,9,10],[43,-17,9,10],[36,19,6,7],[-37,31,9,6],[3,-47,10,11],[-29,-48,13,12]]
+
  const tree=(x,z,h,k,near=false)=>{
    const seed=r()*32768|0
    if(!room(x,z,h*.23+.48))return
    m.at(x,ground(g,x,z),z,rng(seed)()*6.28)
    appleTree(m,rng(seed+70),h,foliage[k],near);m.finish()
  }
- for(const a of [[-18.7,-2.5,5.6,4],[-23.2,.7,4.2,0],[4.3,-4.8,5.4,1],[12.9,-6.2,6.1,4],[12.3,6.1,5,7],[-4.8,13.7,4.1,6],[-1.4,-9.6,5.4,7],[20,-19.8,5.4,5],[0,-15,6.1,9],[-30,16,5.3,9],[-4.5,-17,6.4,4],[-22.4,-7.2,6,9]])tree(...a,true)
- for(const [x,z,range,n] of groups){
-   const col=r()*6|0
-   for(let j=0;j<n;j++){
-    const a=2.4*j,d=range*Math.sqrt(r()*.98)
-    tree(x+sin(a)*d,z+cos(a)*d,3.8+r()*5.4,r()<.54?col:r()*r()*10|0)
-   }
- }
- for(const [x,z,range] of [...groups,[-18,1,3],[11,-4,4],[4,-9,4],[-4,14,1.4],[-25,12,2],[-12,16,2],[13,7,3]]){
+ // Only the three garden trees belong to the village. Keep open land clear.
+ for(const a of [[4.3,-4.8,5.4,1],[12.9,-6.2,6.1,4],[12.3,6.1,5,7]])tree(...a,true)
+ for(const [x,z,range] of [[-18,1,3],[11,-4,4],[4,-9,4],[-4,14,1.4],[-25,12,2],[-12,16,2],[13,7,3]]){
    for(let i=0;i<range*2+4;i++){
     const a=2.39*i,d=range*(.4+r()*.91),X=x+d*sin(a),Z=z+d*cos(a)
     const w=.38+r()*.83,k=r()*7|0
@@ -102,7 +101,7 @@ export function copses(m,g){
 }
 // Meadow margins, wild poppies and oxeye daisies. These use the actual
 // wear mask, so blossoms never sit in the middle of the threshing floor.
-export function meadow(m,g,light){
+export function meadow(m,g,light,origin){
  const r=rng(47636)
  const flowers=[0xfaf2d1,0xc64822,0xf0c048,0xecc47b,0x9ba4c7].map(rgb)
  for(let i=0;i<580;i++){
@@ -113,8 +112,8 @@ export function meadow(m,g,light){
    const x=X+(r()-.5)*2.1,z=Z+(r()-.5)*1.47
    const idx=4*((512+x*7|0)+(512+z*7|0)*1024)
    if(light[idx+1]>80||light[idx+3]>35||light[idx]>162)continue
-   const y=ground(g,x,z)-.028,h=.11+.195*r(),base=tint(grass,.5)
-   m.at(x,y,z,r()*6.28)
+   const y=ground(g,x+origin.x,z+origin.z)-.028,h=.11+.195*r(),base=tint(grass,.5)
+   m.at(x+origin.x,y,z+origin.z,r()*6.28)
    for(let b=0;b<2;b++){
      const v=b?.09:-.086
      m.tri(m.p(0,0,v),m.p(.088,0,.026+v),m.p(v*1.41,h,v*1.66),base,base,grass)
@@ -131,7 +130,7 @@ export function meadow(m,g,light){
 // A footprint texture, shared by the software and GPU terrain. Trails run
 // from the gate and stalls to the crops and resource sites. Their feathery
 // edges and disconnected grass islands are resolved in ground space.
-export function footpaths(g,stamp){
+export function footpaths(g,stamp,village=true){
  const lane=(w,wear,points)=>{
    for(let i=1;i<points.length;i++){
     const [x,z]=points[i-1],[u,v]=points[i],n=Math.ceil(hypot(u-x,v-z)*4)
@@ -141,6 +140,7 @@ export function footpaths(g,stamp){
     }
    }
  }
+ if(village){
  stamp(-1.5,3.7,5.9,1,218);stamp(-6.3,2,4,1,183)
  lane(2.2,249,[[-10,-5],[-10,-1.1],[-9.3,.77],[-7,2],[-1,3],[2,4],[5,4],[7,4.5]])
  lane(1.6,234,[[-17.9,6],[-16.4,4.6],[-13.3,2.1],[-9.3,.77]])
@@ -152,6 +152,7 @@ export function footpaths(g,stamp){
  lane(1.06,177,[[7,-1],[11,-3],[13,-6.3],[17,-10]])
  lane(1.12,181,[[2.6,9.1],[4.2,12.7],[8.6,16.3],[11.3,19]])
  lane(.92,162,[[5.9,14.4],[10,14.3],[14,16.2]])
+ }
  for(const b of g.buildings){
   const r=radius[b.kind]||1
   stamp(b.x,b.z,r*1.29,0,131)

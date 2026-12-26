@@ -15,9 +15,9 @@ async function post(id,data){
  if(!r.ok||!answer.game)throw Error(answer.error||'Gemeinsames Spiel nicht erreichbar.')
  return answer
 }
-export async function makeRoom(){
+export async function makeRoom(contest=false){
  const id=crypto.randomUUID()
- await post(id,{create:true})
+ await post(id,{create:true,contest})
  localStorage.setItem('ff:last:bund',id)
  sessionStorage.setItem('ff:newRoom',id)
  location.assign(roomURL(id))
@@ -36,8 +36,8 @@ export async function friends(changed,note){
    const next=await post(room,head||{})
    if(head)backlog.shift()
    online=next.online;broken=false
-   const old=[...first.game.folk,...(first.game.raid?.foes||[])]
-   const units=[...next.game.folk,...(next.game.raid?.foes||[])]
+   const old=[...first.game.folk,...(first.game.raid?.foes||[]),...(first.game.rival?.folk||[]),...(first.game.boats||[])]
+   const units=[...next.game.folk,...(next.game.raid?.foes||[]),...(next.game.rival?.folk||[]),...(next.game.boats||[])]
    move=[]
    const now=performance.now()
    for(const u of units){
@@ -45,7 +45,7 @@ export async function friends(changed,note){
     if(from&&Math.hypot(u.x-from.x,u.z-from.z)<10){
      // Blend the pose on the same timeline as the feet. Stop an old swing
      // at delivery instead of winding the tool backwards through the load.
-     const swing=from.job===u.job&&from.timer<=0&&u.timer<0&&!u.path.length&&!u.load
+     const swing=from.job===u.job&&from.timer<=0&&u.timer<0&&!u.path?.length&&!u.load
      const turn=(u.angle||0)-(from.angle||0)
      const duration=Math.min(1100,Math.max(120,now-last))
      move.push({u,x:from.x,z:from.z,dx:u.x-from.x,dz:u.z-from.z,
@@ -66,7 +66,7 @@ export async function friends(changed,note){
    broken=true;online=0
   }finally{
    busy=false
-   timer=setTimeout(read,broken?2800:backlog.length?0:first.game.raid?300:740)
+   timer=setTimeout(read,broken?2800:backlog.length?0:first.game.raid||first.game.contest?320:740)
    if(!broken)changed()
   }
  }

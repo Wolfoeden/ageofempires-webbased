@@ -1,15 +1,15 @@
 # Falkenfurt · Das Flusstal
 
-In Falkenfurt baust du auf einem Hochplateau dein eigenes Reich auf. Die Landschaft von 9.216 × 6.144 Metern hat eine Höhenkarte mit 3.072 × 2.048 Messpunkten im Abstand von drei Metern und 513.954 Baumpositionen. Die Spielfläche für deine Siedlung ist zunächst auf 338 × 338 Meter um deine Burg begrenzt.
+In Falkenfurt kannst du im gesamten Flusstal siedeln. Die Landschaft von 9.216 × 6.144 Metern hat eine Höhenkarte mit 3.072 × 2.048 Messpunkten im Abstand von drei Metern und 513.954 Baumpositionen. Die Bauplätze folgen deiner Auswahl auf dem Boden. Steile Hänge, Wasser und belegte Stellen schränken den Bau ein. Drei Pässe und elf Furten verbinden die Regionen.
 
 ## Spielen
 
 - Die Startseite und `/welt.html` führen ins Dorf. Mit `/welt.html?frei=1` erkundest du das gleiche Tal ohne Siedlung oder Onlinezugriff.
 - Ziehen verschiebt die Kamera. Mausrad oder zwei Finger zoomen. Mit rechts ziehen oder zwei Finger drehen ändert den Blickwinkel. WASD bewegt die Kamera, Q und E drehen sie, R und F neigen sie. H blendet die Bedienung aus.
-- Tippe auf eine Figur und danach auf ihr Ziel. Am Desktop erweitert die Umschalttaste die Auswahl. **Bauern** und **Heer** wählen Gruppen. **Heimat** führt zur Burg zurück.
+- Tippe auf eine Figur und danach auf ihr Ziel. Am Desktop erweitert die Umschalttaste die Auswahl. **Bauern** und **Heer** wählen Gruppen. Das Wappen führt zur Burg zurück.
 - **Bauen** öffnet die Bauauswahl. Tippe auf den Boden und bestätige den Auftrag. Wähle für Mauern zwei Endpunkte. Mit Anheben, Abtragen und Ebnen gestalten die Bauern das Gelände. Mit Roden fällen sie einzelne Bäume. Der erste Bauer eines neuen Felds bleibt dort. In jedes neue Haus zieht ein Bauer ein.
-- **Feldzug** bietet drei Szenarien und eine eigene Testliga. Unter **Rangliste** startet ihr ein Duell. Meldet euch mit zwei getrennten Browserprofilen oder Geräten auf derselben Instanz kampfbereit. Eine Person greift die andere an. Beide erhalten zehn Ritter. Schildwall schlägt Sturm, Sturm schlägt Flanke und Flanke schlägt Schildwall. Jeder Sieg bringt 25 Punkte, eine Niederlage kostet bis zu 15. Eine Partie läuft auch weiter, wenn der Tab geschlossen wird.
-- Dein Dorf ist vor Angriffen geschützt. Die Simulation pausiert im Hintergrund. Nach einem Duell gelten 30 Sekunden Waffenruhe, danach ist eine erneute Anmeldung erforderlich.
+- **Heer → Feldzug** bietet drei Szenarien und eine eigene Testliga. Unter **Rangliste** startet ihr ein Duell. Meldet euch mit zwei getrennten Browserprofilen oder Geräten auf derselben Instanz kampfbereit. Eine Person greift die andere an. Beide erhalten zehn Ritter. Schildwall schlägt Sturm, Sturm schlägt Flanke und Flanke schlägt Schildwall. Jeder Sieg bringt 25 Punkte, eine Niederlage kostet bis zu 15. Eine Partie läuft auch weiter, wenn der Tab geschlossen wird.
+- Dein Einzelspieler-Dorf ist vor Angriffen geschützt. Die Simulation pausiert im Hintergrund. Nach einem Duell gelten 30 Sekunden Waffenruhe, danach ist eine erneute Anmeldung erforderlich.
 
 ## Dorfleben
 
@@ -17,9 +17,16 @@ Mit zwei Fingern über dem Weizenfeld oder dem Mausrad über dem Markt kannst du
 
 ## Gemeinsam spielen
 
-Wähle **Zusammen spielen**, dann **Reich gründen**. Teile den Einladungslink mit bis zu drei weiteren Personen. Alle, die diesen Link haben, können im selben Dorf bauen, forschen und Befehle erteilen. Der Link bleibt auch nach dem Spiel gültig. Behandle ihn vertraulich. Über **Letztes Reich öffnen** gelangst du auf demselben Gerät zurück. Bei Inaktivität pausiert das Spiel, nach 18 Sekunden ohne Verbindung wird ein Platz für einen neuen Mitspieler frei.
+Unter **Mitspielen** wählst du eine freie Welt oder ein gemeinsames Reich. Teile den Einladungslink mit bis zu drei weiteren Personen. Die Welten sind von deinem privaten Browser-Spielstand getrennt. Behandle den Link vertraulich. Über **Letzte Partie öffnen** kehrst du im selben Browser zurück.
 
-Die gemeinsamen Reiche sind von den privaten Browser-Spielständen getrennt. Der Server verwaltet Ressourcen, Zeit und Fortschritt über `game/bund.ts`. Die kompakte Datei `game/plateau.js` enthält den Höhen- und Wasserausschnitt für die Siedlung sowie die Startobjekte. Der Test `tests/siege.mjs` vergleicht ihn mit der Karte. Verwende für einen gemeinsamen Internetserver HTTPS. Nur der lokale Entwicklungshost funktioniert auch über HTTP.
+- **Freie Welt** gibt jeder Person ein eigenes Dorf an einem von acht verteilten Startorten. Du kannst direkt anfangen. Andere können beitreten und deine Siedlung auch in deiner Abwesenheit angreifen, solange die Welt läuft. Die vier Plätze bleiben an die jeweiligen Browserprofile gebunden. Ohne aktive Person ruht die Simulation. Es gibt kein Pflichtziel oder Zeitlimit.
+- **Gemeinsames Reich** teilt ein Dorf, Befehle und Vorräte. Nach 18 Sekunden ohne Verbindung wird ein Platz für einen neuen Mitspieler frei.
+- **Bauen** setzt einen Entwurf am gewählten Punkt. In der Gesamtansicht zoomst du dabei direkt zum Bauplatz. Bestätige den Auftrag. Unter Bauen kannst du den Bautrupp und den Zielort aufrufen. Erst bei Ankunft beginnt die Arbeit. Wenn alle beteiligten Bauern fallen, wird der Auftrag abgebrochen und das Material erstattet.
+- **Dorfzentren** sind Abgabestellen und bilden Bauern aus. Wähle eine Burg für Ringmauer und Zitadelle. Bauern können mit Getriebebau direkt ein Feldkatapult errichten. Denkmäler beschleunigen Bau und Ernte in der Nähe. Ein Weltwunder halbiert die Ausbildungszeit.
+- **Jagd und Fischerei**. Tippe auf Wild für die Jagd. Für einen Berglöwen brauchst du zwei Bauern. Unter Bauen findest du den Hafen und den nächsten Fischgrund. Am flachen Ufer baust du einen Steg und dort Fischerboote.
+- Wähle im **Heer** eine Einheit und tippe auf ein fremdes Gebäude, eine Truppe oder ein Boot. Mit der Karte findest du die anderen Reiche. Auf der Höhe haben Fernkämpfer einen Reichweitenvorteil.
+
+Der Server verwaltet Ressourcen, Zeit und Fortschritt über `game/bund.ts`. Die kompakte Datei `game/plateau.js` enthält den historischen Startzustand. Mit `node scripts/terrain.mjs` erzeugst du die vier Geländeabschnitte für den Server neu. Wasser und begehbare Flächen sind über die gesamte Karte abgebildet. Außerhalb des Mittelteils interpoliert der Server die Höhen im Abstand von neun Metern. Verwende für einen gemeinsamen Internetserver HTTPS. Nur der lokale Entwicklungshost funktioniert auch über HTTP.
 
 ## Vom Weiler zur Festung
 

@@ -2,7 +2,7 @@ import {visible,geometry,elements,grove,rand,floor,mix,clamp,smooth,cos,sin,abs,
 const hdr=`#version 300 es
 precision highp float;
 precision highp int;
-uniform vec3 eye,fwd,side,up;
+uniform vec3 eye,fwd,side,up,origin;
 uniform vec2 lens;
 uniform float time,haze,farPlane;
 uniform sampler2D land,forest,trees,tex,shadowMap;
@@ -56,7 +56,7 @@ void main(){
    float mountains=texture(tex,slopeUV*.0028).g-.50;
    float textureShade=cliff*(mountains*.51+co*.21+shade*.21-.1);
    c*=1.+(1.-smoothstep(550.,2200.,depth))*(detail+.115*(shade-.5)) + textureShade*(1.-smoothstep(2700.,4200.,depth));
-   vec2 localUV=(p-vec2(4892.,3392.))*(7./(2.6*1024.))+.5;
+   vec2 localUV=(p-origin.xz)*(7./(2.6*1024.))+.5;
    vec4 groundLight=texture(shadowMap,localUV);
    if(depth<750. && textureSize(shadowMap,0).x>1 && max(abs(localUV.x-.5),abs(localUV.y-.5))<.5){
      // Scatter woodland colours in drifts and break up the edges of worn earth.
@@ -72,7 +72,7 @@ void main(){
      c=mix(c,loam,dust*.95);
      c*=1.-groundLight.a*.22;
    }
-   c*=vec3(1.)-groundLight.r*vec3(.518,.448,.308);
+   if(max(abs(localUV.x-.5),abs(localUV.y-.5))<.5)c*=vec3(1.)-groundLight.r*vec3(.518,.448,.308);
    if(river>.0||meadow.b>meadow.r+.068){
      float wet=max(smoothstep(.29,.7,river),smoothstep(.06,.17,meadow.b-meadow.r)*smoothstep(.018,.1,meadow.g-meadow.r));
      vec2 q=vec2(p.x*.62-p.y*.52,p.y*1.41+p.x*.72);
@@ -154,12 +154,12 @@ out float depth;flat out int surface;
 void main(){
  vec3 v=point;
  surface=int(max(0.,-paint.w));
- localPos=point-vec3(4892.,193.,3392.);
+ localPos=point-origin;
  float breeze=max(0.,paint.w);
  if(surface==8||surface==11)breeze=.069;
- if(surface==9)breeze=.115*clamp((point.y-193.4)*.69,0.,1.);
+ if(surface==9)breeze=.115*clamp((localPos.y-.4)*.69,0.,1.);
  if(breeze>0.)v.x+=breeze*(sin(time*2.7+v.x*.64+v.z*.47)+.4*sin(time*1.3+v.z*.88));
- if(surface==10)v.z+=.142*(1.-smoothstep(1.,5.4,v.y-193.))*sin(time*2.08+v.x*1.04);
+ if(surface==10)v.z+=.142*(1.-smoothstep(1.,5.4,localPos.y))*sin(time*2.08+v.x*1.04);
  gl_Position=screen(v);
  tint=paint.xyz;
  depth=gl_Position.w;
@@ -220,7 +220,7 @@ void main(){
    }
    vec4 shade=texture(shadowMap,uv+vec2(.92,-.55)*p.y*(7./(2.6*1024.)));
    float above=shade.b*(255./2.65)-29.-p.y;
-   float shadow=smoothstep(.73,1.81,above);
+   float shadow=max(abs(uv.x-.5),abs(uv.y-.5))<.5?smoothstep(.73,1.81,above):0.;
    if(surface==8||surface==11)shadow*=.68;
    if(surface==9)shadow=0.;
    c*=1.-shadow*vec3(.40,.316,.213)*close;
@@ -262,11 +262,12 @@ function pipeline(gl,src){
  })
  gl.linkProgram(p)
  if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p))
- const loc=Object.fromEntries('eye side up fwd lens time haze farPlane land forest trees tex shadowMap'.split(' ').map(k=>[k,gl.getUniformLocation(p,k)]))
+ const loc=Object.fromEntries('origin eye side up fwd lens time haze farPlane land forest trees tex shadowMap'.split(' ').map(k=>[k,gl.getUniformLocation(p,k)]))
  gl.useProgram(p)
  ;['land','forest','trees','tex','shadowMap'].forEach((k,i)=>gl.uniform1i(loc[k],i))
  return (c,t)=>{
   gl.useProgram(p)
+  gl.uniform3f(loc.origin,...(c.shadeOrigin||[4892,193,3392]))
   gl.uniform3f(loc.eye,c.ex,c.ey,c.ez);gl.uniform3f(loc.fwd,c.fx,-c.k,c.fz)
   gl.uniform3f(loc.side,c.cx,0,c.cz);gl.uniform3f(loc.up,c.ux,c.l,c.uz)
   gl.uniform2f(loc.lens,c.rx,c.ry);gl.uniform1f(loc.time,t)
@@ -324,6 +325,7 @@ export function gpu(gl,g,assets){
  let terrainVersion=0,patches=[]
  const trails=gl.createBuffer(),town=gl.createBuffer(),folk=gl.createBuffer();let oldTown=null
  return function draw(c,time,lean,objects){
+   c.shadeOrigin=objects?.[2]?.center
    if(objects?.[2]&&lastShade!==objects[2])lightMap(objects[2])
    if(terrainVersion!==(g.applied||0)){
     terrainVersion=g.applied

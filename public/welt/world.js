@@ -1,3 +1,4 @@
+import {passes} from './wege.js'
 export const W=9216,H=6144,X=3072,Y=2048
 export const {abs,sqrt,sin,cos,hypot,min,max,floor,ceil,round,exp,PI,atan2,log2}=Math
 export const clamp=(n,lo=0,hi=1)=>max(lo,min(hi,n))
@@ -55,6 +56,7 @@ export async function landscape(reader=load,progress=()=>{}){
    }
  }
  progress()
+ passes(y,wet)
  // Conservative vertical bounds used for terrain and forest culling.
  const boxes=new Map()
  for(let j=0;j<64;j++)for(let i=0;i<96;i++){

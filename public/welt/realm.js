@@ -1,3 +1,7 @@
+import {stronghold} from './burgen.js'
+import {fordMarkers} from './wege.js'
+import {clearGround} from './revier.js'
+import {harborModel,wildModels} from './wildModel.js'
 import {bustle} from './alltag.js'
 import {adorn} from '../tal/baukunst.js'
 import {yards} from '../tal/hof.js'
@@ -17,27 +21,32 @@ export const key='ff:reich:plateau:1'
 // The terrain is personal to this valley. Replay an ordered history against
 // the original height samples, once per renderer, including on restore.
 export function syncLandscape(g,m){
- if(m.revision===g.rev)return
+ if(m.revision===g.rev&&m.enemyRev===g.rival?.rev)return
+ m.enemyRev=g.rival?.rev
  m.revision=g.rev
  m.cuts=new Set(g.trees.filter(t=>t.cut).map(t=>t.seed??treeSeed(m,t)))
+ clearGround(g,m)
  const first=m.applied||0
  if(g.edits.length===first)return
  for(const e of g.edits.slice(first)){
   const x=X+e.x*U,z=Z+e.z*U
   for(let j=round(z/3)-5;j<=round(z/3)+5;j++)for(let i=round(x/3)-5;i<=round(x/3)+5;i++){
+   if(i<0||j<0||i>=3072||j>=2048)continue
    const k=i+3072*j
    const f=1-smooth(1.7,4.7,hypot(i*3-x,j*3-z)/U)
    if(!f||m.wet[k])continue
    const a=m.y[k],delta=e.kind==='level'?e.y*U-a:e.dy*U*.56
-   m.y[k]=clamp(a+delta*f,165,226)
+   const y=m.y[k]=clamp(a+delta*f,0,1139)
+   // Tile boundaries share a sample. Expand all touched leaf bounds.
+   for(let v=Math.floor((j-1)/32);v<=Math.floor(j/32);v++)
+    for(let u=Math.floor((i-1)/32);u<=Math.floor(i/32);u++){
+     const box=m.boxes.get(u*96+v*960000)
+     if(box){box[0]=min(y-1,box[0]);box[1]=max(y+1,box[1])}
+    }
   }
  }
  m.applied=g.edits.length
  for(const k of m.boxes.keys())if(k>96e8)m.boxes.delete(k)
- for(let j=33;j<38;j++)for(let i=49;i<54;i++){
-  const box=m.boxes.get(i*96+j*960000)
-  if(box){box[0]=min(164,box[0]);box[1]=max(227,box[1])}
- }
 }
 function treeSeed(m,t){
  const x=X+t.x*U,z=Z+t.z*U
@@ -47,7 +56,8 @@ function treeSeed(m,t){
 export function attach(g,m){
  syncLandscape(g,m)
  g.surface=(x,z)=>m.height(X+x*U,Z+z*U)/U
- g.blocked=(x,z)=>m.wet[m.index(X+x*U,Z+z*U)]||Math.hypot(g.surface(x+1,z)-g.surface(x-1,z),g.surface(x,z+1)-g.surface(x,z-1))>.96
+ g.water=g.wet=(x,z)=>!!m.wet[m.index(X+x*U,Z+z*U)]
+ g.blocked=(x,z)=>g.water(x,z)||Math.hypot(g.surface(x+1,z)-g.surface(x-1,z),g.surface(x,z+1)-g.surface(x,z-1))>.96
  return g
 }
 export function found(m){
@@ -94,8 +104,10 @@ export function toWorld(m){
 }
 // Bake footprints and cast shadows into local ground coordinates. The texture
 // follows the height surface and stays stationary during camera movement.
-function groundLight(g,vertices){
+function groundLight(g,vertices,focus){
  const n=1024,light=new Uint8Array(n*n*4),k=7
+ const ox=focus.x,oz=focus.z,h=ground(g,ox,oz)*U
+ light.center=[X+ox*U,h,Z+oz*U]
  const stamp=(x,z,r,channel,intensity)=>{
   x=n/2+k*x;z=n/2+k*z;r*=k
   for(let j=max(1,Math.floor(z-r));j<=min(n-2,z+r);j++)
@@ -104,17 +116,19 @@ function groundLight(g,vertices){
     light[q]=max(light[q],intensity*(1-smooth(.22,1,d)))
    }
  }
- footpaths(g,stamp)
+ const relative=b=>({...b,x:b.x-ox,z:b.z-oz})
+ footpaths({buildings:g.buildings.concat(g.rival?.buildings||[]).map(relative),sites:g.sites.concat(g.rival?.sites||[]).map(relative)},stamp,focus.village)
  for(const t of g.trees)if(!t.cut){
-  stamp(t.x+t.h*.29,t.z-t.h*.18,t.h*.52,0,213)
+  stamp(t.x-ox+t.h*.29,t.z-oz-t.h*.18,t.h*.52,0,213)
  }
  const pts=new Float32Array(6),heights=new Float32Array(3)
  for(let a=0;a<vertices.length;a+=21){
+  if(abs(vertices[a]-ox)>102||abs(vertices[a+2]-oz)>102)continue
   for(let j=0;j<3;j++){
    const h=a+j*7,x=vertices[h],z=vertices[h+2]
    const y=max(0,vertices[h+1]-ground(g,x,z)+.054)
    heights[j]=vertices[h+1]*U+.14
-   pts[j*2]=512+k*(x+y*.92);pts[j*2+1]=512+k*(z-y*.55)
+   pts[j*2]=512+k*(x-ox+y*.92);pts[j*2+1]=512+k*(z-oz-y*.55)
   }
   const x=pts[0],z=pts[1],b=pts[2],c=pts[3],d=pts[4],e=pts[5]
   const dx=b-x,dz=c-z,ex=d-x,ez=e-z,det=dx*ez-ex*dz
@@ -123,7 +137,7 @@ function groundLight(g,vertices){
   for(let j=z0;j<=z1;j++)for(let i=x0;i<=x1;i++){
    const u=((i-x)*ez-(j-z)*ex)/det,v=(dx*(j-z)-dz*(i-x))/det
    if(u>=0&&v>=0&&u+v<=1){
-    const l=(j*n+i)*4,level=(heights[0]*(1-u-v)+heights[1]*u+heights[2]*v-164)*2.65
+    const l=(j*n+i)*4,level=(heights[0]*(1-u-v)+heights[1]*u+heights[2]*v-h+29)*2.65
     light[l]=250
     light[l+2]=max(light[l+2],min(255,level))
    }
@@ -135,7 +149,7 @@ function groundLight(g,vertices){
  }
  return light
 }
-export function structures(g){
+export function structures(g,focus={x:0,z:0,village:true}){
  const m=new Mesh(115000),groups=[]
  let start=0
  // Delimit each object once. Nearby roofs, branches and haystacks can
@@ -151,16 +165,21 @@ export function structures(g){
    width:(r-l)*U*.5,height:(b-a)*U*.5,depth:(v-u)*U*.5,r:U*.5*hypot(r-l,b-a,v-u)})
   start=m.n
  }
- for(const b of g.buildings){
+ for(const b of g.buildings.concat(g.rival?.buildings||[])){
+  const estate=b.enemy?{...g,tech:{yard:b.yard}}:g
   if(b.hp===0){
    const rnd=rng(b.id)
    m.at(b.x,ground(g,b.x,b.z),b.z)
    for(let j=0;j<7;j++)m.lump(rnd()*1.8-.9,.2,rnd()-.5,.42,.3,.38,ash,rnd)
-  }else {buildModel(m,g,b);adorn(m,g,b)}
+  }else if(b.kind==='harbor')harborModel(m,g,b)
+  else if(!stronghold(m,estate,b)){buildModel(m,estate,b);adorn(m,estate,b)}
+  if(b.enemy)for(let k=start;k<m.n;k+=7)if(m.data[k+5]>m.data[k+3]*1.23){
+   const f=m.data[k+5];m.data[k+3]=f*1.14;m.data[k+4]=f*.38;m.data[k+5]=f*.31
+  }
   m.finish(b.id,b.kind!=='field')
  }
  const r=rng(141)
- for(const s of g.sites){
+ for(const s of g.sites.concat(g.rival?.sites||[])){
   m.at(s.x,ground(g,s.x,s.z),s.z)
   for(let j=0;j<12;j++)m.lump(r()*2.9-1.45,.24,r()*2.9-1.45,.3+r()*.84,.32+r()*.98,.71,tint(stone,.62+.45*r()),r)
  }
@@ -168,26 +187,29 @@ export function structures(g){
  yards(m,g)
  copses(m,g)
  m.finish()
- const shade=groundLight(g,m.array)
- meadow(m,g,shade)
+ fordMarkers(m,g)
+ m.finish(0,false)
+ const shade=groundLight(g,m.array,focus)
+ if(focus.village)meadow(m,g,shade,focus)
  const mesh=toWorld(m);mesh.groups=groups;mesh.shade=shade
  return mesh
 }
 const live=new Mesh(9200)
 export function actors(g,cam,battle,hidden){
  const s=local(cam)
- const data=battle?.units?.length?{...g,folk:g.folk.concat(battle.units.filter(u=>u.hp>0).map(u=>({
+ const data=g.rival?{...g,folk:g.folk.concat(g.rival.folk),jobs:g.jobs.concat(g.rival.jobs),shots:g.shots.concat(g.rival.shots)}:battle?.units?.length?{...g,folk:g.folk.concat(battle.units.filter(u=>u.hp>0).map(u=>({
    x:(field.x-X)/U+u.x,z:(field.z-Z)/U+u.z,id:u.id+50000,enemy:u.team===1,kind:'knight',walk:g.time*8,thrust:battle.approach<=0,angle:(u.team?0:Math.PI)+(battle.approach<=0?(u.team?-1:1)*u.x*.064:0),path:u.move?[1]:[],timer:0
  })))}:g
  activity(live,data,{...s,w:150,h:150,scale:1,near:cam.d<89,hidden})
- const effects=cam.d<385?bustle(live,g,cam,hidden):null
+ const effects=cam.d<385?bustle(live,data,cam,hidden):null
+ if(g.wild)wildModels(live,g,cam)
  const result=toWorld(live)
  result.effects=effects
  return result
 }
 function screenRanges(mesh,c){
  const hidden=new Set(),ranges=[]
- if(c.d<230)for(const o of mesh.groups){
+ if(c.d<1200)for(const o of mesh.groups){
   const x=o.x-c.ex,y=o.y-c.ey,z=o.z-c.ez,d=x*c.fx+z*c.fz-c.k*y
   if(d<-o.r||abs(x*c.cx+z*c.cz)>c.rx*d+o.r*(1+c.rx)||abs(x*c.ux+z*c.uz+c.l*y)>c.ry*d+o.r*(1+c.ry))continue
   if(o.solid&&c.d<49&&d<c.d*.78&&o.height>1.3){
@@ -207,10 +229,20 @@ function screenRanges(mesh,c){
  return hidden
 }
 export function meshes(){
- let rev=-1,staticMesh,shade
+ let rev=-1,staticMesh,shade,focus
  return (g,cam,battle)=>{
-   if(!g||cam.d>3100||hypot(cam.x-X,cam.z-Z)>cam.d*1.62+370)return null
-   if(rev!==g.rev){staticMesh=structures(g);shade=staticMesh.shade;rev=g.rev}
+   if(!g||cam.d>3100)return null
+   const here=local(cam)
+   if(!focus||cam.d<550&&distance(here,focus)>63){
+    let best=55,spot
+    for(const b of g.buildings.concat(g.rival?.buildings||[])){
+     const d=distance(here,b)
+     if(b.kind==='keep'&&d<54){spot={x:b.x+10,z:b.z+9,village:true};break}
+     if(d<best){best=d;spot=b}
+    }
+    if(!focus||spot&&distance(spot,focus)>29){focus=spot||{x:0,z:0,village:!g.contest};rev=-1}
+   }
+   if(rev!==g.rev){staticMesh=structures(g,focus);shade=staticMesh.shade;rev=g.rev}
    const hidden=screenRanges(staticMesh,cam)
    return [staticMesh,cam.d<790?actors(g,cam,battle,hidden):null,shade]
  }

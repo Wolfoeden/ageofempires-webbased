@@ -7,13 +7,28 @@ export const scenarios={
  storm:{name:'Eiserne Schar',desc:'Zwei Wellen mit Reitern und Katapulten.',bonus:70},
  siege:{name:'Roter Bergfried',desc:'Zerstöre das Lager im Norden. Es schickt Verstärkung.',bonus:100}
 }
-const fort=b=>b.kind==='keep'||b.kind==='tower'||b.kind==='wall'
+const stronghold=b=>b.kind==='keep'||b.kind==='castle'
+export const fort=b=>stronghold(b)||b.kind==='tower'||b.kind==='wall'
+export const arrowCount=(b,g)=>1+Number(b.kind==='keep'&&!!g.tech.yard)+Number(!!b.rampart)
+export function highGround(g,u){
+ return !!g.surface&&g.surface(u.x,u.z)*2.6>179
+}
 const horse=u=>['rider','knight'].includes(u.kind)
 const hp=(o,n)=>{o.maxHp=n;o.hp=n;o.cool=0}
-function protect(g){
- for(const b of g.buildings)if(fort(b)&&b.hp==null)hp(b,b.kind==='keep'?(g.tech.yard?920:570):(b.kind==='tower'?220:130)*(g.tech.masonry?1.5:1))
- for(const u of g.folk)if(u.kind!=='worker'&&u.hp==null)hp(u,troops[u.kind].hp+(horse(u)&&g.tech.horses?35:0))
+export function protect(g){
+ for(const b of g.buildings)if(fort(b)&&b.hp==null){
+  const total=stronghold(b)?
+    (b.kind==='castle'?650:g.tech.yard?920:570)+(b.rampart?300:0)+(b.citadel?400:0):
+    (b.kind==='tower'?220:130)*(g.tech.masonry?1.5:1)
+  hp(b,total)
+ }
+ for(const u of g.folk)if((g.contest||u.kind!=='worker')&&u.hp==null)hp(u,troops[u.kind].hp+(horse(u)&&g.tech.horses?35:0))
+ if(g.contest){
+  for(const b of g.buildings)if(b.hp==null)hp(b,durability[b.kind]||220)
+  for(const boat of g.boats||[])if(boat.hp==null)hp(boat,100)
+ }
 }
+const durability={field:85,well:110,stall:135,house:165,mill:235,center:415,monument:310,harbor:285,wonder:890}
 function wave(g,types,offset=0){
  types.forEach((kind,i)=>{
   const u={kind,id:g.next++,x:-10+offset+(i-(types.length-1)/2)*3.1,z:-47-(i%2)*2,enemy:true,path:[],walk:0,angle:0,timer:0}
@@ -49,7 +64,7 @@ function end(g,won){
 }
 function launch(g,u,o,damage,kind,splash=0){
  const d=distance(u,o),seconds=kind==='arrow'?Math.max(.15,d/34):Math.max(.36,d/18)
- const height=u.kind==='keep'?8:u.kind==='tower'||u.kind==='camp'?6:u.kind==='treb'?4:1.55
+ const height=stronghold(u)?(u.citadel?11:8):u.kind==='tower'||u.kind==='camp'?6:u.kind==='treb'?4:1.55
  g.shots.push({x:u.x,z:u.z,y:height,tx:o.x,tz:o.z,kind,splash,damage,pierce:u.kind==='bow',id:o.id,enemy:!!u.enemy,start:g.time,seconds})
  u.fired=g.time
 }
@@ -62,11 +77,13 @@ function hit(g,u,damage){
  u.flash=g.time
 }
 export function reach(g,u){
- if(u.kind==='keep')return 17
- if(u.kind==='tower')return u.cannon?24:g.tech.fletch?20:16
+ const hill=highGround(g,u)?3:0
+ if(stronghold(u))return 17+(u.citadel?5:0)+hill
+ if(u.kind==='tower')return (u.cannon?24:g.tech.fletch?20:16)+hill
  if(u.kind==='camp')return 18
- if(u.kind==='catapult'&&u.deployed)return 27
- return troops[u.kind].reach+(!u.enemy&&['archer','bow'].includes(u.kind)&&g.tech.fletch?4:0)
+ if(u.kind==='catapult'&&u.deployed)return 27+hill
+ const base=troops[u.kind]?.reach||0
+ return base+(!u.enemy&&['archer','bow'].includes(u.kind)&&g.tech.fletch?4:0)+(engine(u.kind)||['archer','bow'].includes(u.kind)?hill:0)
 }
 function shoot(g,u,o){
  const spec=troops[u.kind]
@@ -94,7 +111,18 @@ function nearest(u,list,max=Infinity){
  }
  return target
 }
-function fight(g,r,dt){
+// Approach a structure from the attacker's side. Never route a melee unit to
+// the centre of an occupied building. Adjacent walls can be attacked directly.
+function approach(g,u,o,size){
+ if(!size)return route(g,u,o)
+ const a=Math.atan2(u.x-o.x,u.z-o.z),r=size+1
+ for(const turn of [0,.62,-.62,1.56,-1.56,Math.PI]){
+  const path=route(g,u,{x:o.x+r*Math.sin(a+turn),z:o.z+r*Math.cos(a+turn)})
+  if(path?.length&&distance(path.at(-1),o)<=size+reach(g,u))return path
+ }
+ return null
+}
+export function fight(g,r,dt){
  protect(g)
  const keep=g.buildings.find(o=>o.kind==='keep')
  const solids=g.buildings.filter(o=>fort(o)&&o.hp>0)
@@ -106,15 +134,14 @@ function fight(g,r,dt){
   b.aim=Math.atan2(o.x-b.x,o.z-b.z)
   if(b.cannon)launch(g,b,o,78,'shell',4.3)
   else{
-   launch(g,b,o,16,'arrow')
-   if(b.kind==='keep'&&g.tech.yard)launch(g,b,o,16,'arrow')
+   for(let i=0;i<arrowCount(b,g);i++)launch(g,b,o,16,'arrow')
   }
   b.cool=g.time+(b.cannon?2.45:1.4)
  }
  for(const u of friends){
   const spec=troops[u.kind]
   u.thrust=false
-  if(u.setup||u.kind==='treb'&&!u.deployed)continue
+  if(u.kind==='worker'||u.setup||u.kind==='treb'&&!u.deployed)continue
   if(u.kind==='monk'){
    const v=nearest(u,friends.filter(o=>o.hp<o.maxHp&&o.hp>0),12)
    if(v&&!(u.cool>g.time)){
@@ -127,10 +154,11 @@ function fight(g,r,dt){
   let o=r.foes.find(v=>v.id===u.target&&v.hp>0)
   if(!o){u.target=null;o=nearest(u,r.foes,Math.max(14,reach(g,u)+2))}
   if(!o)continue
-  const d=distance(u,o)-(o.kind==='camp'?2.8:0)
+  const size=o.kind==='camp'?2.8:radius[o.kind]||0
+  const d=distance(u,o)-size
   if(d>reach(g,u)){
-   if(!u.deployed&&(!u.path.length||g.time>=u.repath)){
-    u.path=route(g,u,o)||[];u.rev=g.rev;u.auto=true;u.repath=g.time+1
+   if(!u.deployed&&(!u.repath||g.time>=u.repath||u.pursuit!==o.id)){
+    u.path=approach(g,u,o,size)||[];u.rev=g.rev;u.auto=true;u.repath=g.time+1;u.pursuit=o.id
    }
    continue
   }
@@ -142,9 +170,10 @@ function fight(g,r,dt){
   if(u.kind==='pike'&&horse(o))damage*=3
   if(horse(u)&&o.kind==='archer')damage*=2
   if(ranged)launch(g,u,o,damage,'arrow')
-  else hit(g,o,damage)
+  else hit(r.pvp?(g.rival.owner?.(o)||g.rival):g,o,damage)
   u.cool=g.time+spec.delay*(g.tech.drill&&['guard','pike'].includes(u.kind)?.8:1)
  }
+ if(r.pvp)return
  for(const u of r.foes){
   if(u.hp<=0)continue
   const camp=u.kind==='camp',spec=troops[u.kind]

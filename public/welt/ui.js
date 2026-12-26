@@ -27,9 +27,15 @@ for(const el of document.querySelectorAll('[data-icon]')){
  el.insertAdjacentHTML('afterbegin','<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">'+icons[el.dataset.icon]+'</svg>')
 }
 export const spots=[...document.querySelectorAll('[data-place]')]
-export function hud(cam,name){
+export function hud(cam,name,g){
  const ctx=$('marker').getContext('2d')
  ctx.clearRect(0,0,390,260)
+ if(g)for(const o of [...g.buildings,...(g.rival?.buildings||[]),...g.boats]){
+   if(o.hp===0||!["center","keep","castle","harbor","boat","wonder"].includes(o.kind))continue
+   const x=(4892+o.x*2.6)*390/9216,z=(3392+o.z*2.6)*260/6144,r=o.kind==="keep"?7:4
+   ctx.fillStyle=o.enemy?"#ed7352":"#a2dbff";ctx.strokeStyle="#171716";ctx.lineWidth=2.5
+   ctx.beginPath();ctx.arc(x,z,r,0,Math.PI*2);ctx.stroke();ctx.fill()
+ }
  const x=cam.x*390/9216,z=cam.z*260/6144
  ctx.save();ctx.translate(x,z);ctx.rotate(cam.a)
  ctx.strokeStyle='#19160c';ctx.lineWidth=4

@@ -104,6 +104,7 @@ async function start(){
    places.field=field;name='home'
    pose={...places.home};goal={...pose}
    play=await kingdom(g,jump,touch)
+   if(play.g.contest){pose={...places.home};goal={...pose}}
    $('mode').textContent=renderMode+' · 9,216 × 6,144 km · Falkenfurt'
    setInterval(()=>{if(now()-last>85)tick()},96)
  }else document.querySelectorAll('.playHelp').forEach(el=>el.hidden=true)
@@ -120,12 +121,12 @@ function present(t,moving){
   const c=camera(game,pose,a,b)
   draw(c,quiet?0:t*.001,moving&&quality<.72,objects(play?.g,c,play?.battle));reveal()
  }else{
-  const {surface,blocked,...state}=play?.g||{}
+  const {surface,blocked,wet,water,...state}=play?.g||{}
   post({pose:{...pose},fast:moving,w:a,h:b,state:play?state:null,battle:play?.battle})
  }
  $('viewer').classList.toggle('closeup',!!play&&pose.d<65)
  play?.overlay(here())
- if(t-lastHud>110||dirty){hud(here(),name);lastHud=t}
+ if(t-lastHud>110||dirty){hud(here(),name,play?.g);lastHud=t}
  lastPaint=t
 }
 function bounded(p){

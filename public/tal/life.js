@@ -109,12 +109,39 @@ function figure(m,g,u,t){
  }
 }
 function works(m,g,j){
+ if(!j.done)return
  const f=j.done/j.total
  for(const [i,p] of j.parts.entries()){
   const y=ground(g,p.x,p.z)
   m.at(p.x,y,p.z,p.a)
   if(j.kind==='wall'&&i<j.parts.length*f){
     m.box(0,-1.7,0,p.w+.09,1.8+2.12*clamp(j.parts.length*f-i),1.04,stone)
+  }else if(j.kind==='battery'){
+    const lift=.51+1.29*f
+    for(const side of [-1,1]){
+      m.box(.67*side,.23,0,.24,.31,3.54,oak)
+      for(const sign of [-1,1]){
+       const z=sign*1.21
+       if(f>.23)m.beam([.58*side,.41,z],[1.04*side,.41,z],.41,oak,10)
+       m.beam([.67*side,.51,z],[.58*side,lift,0],.123,oak)
+      }
+    }
+    if(f>.55)m.beam([-.85,lift,0],[.85,lift,0],.15,iron)
+    if(f>.72)m.beam([0,lift-.4,.81],[0,lift+.99,-2.16],.155,oak)
+  }else if(['castle','center','wonder','monument','harbor'].includes(j.kind)){
+    const r=radius[j.kind]*.69,h=1+f*(j.kind==='wonder'?8:j.kind==='castle'?5:3)
+    m.mat=1
+    m.box(0,-1.15,0,1.94*r,1.25+f*h*.79,1.72*r,stone)
+    m.mat=4
+    for(const s of [-1,1]){
+     for(const i of [-1,0,1])m.box(i*r,-.39,s*r,.13,h+1.36,.13,oak)
+     m.box(0,h-.23,s*r,r*2.15,.16,.51,oak)
+     for(const i of [-1,1]){
+      m.beam([i*r,-.14,s*r],[0,h-.12,s*r],.082,dark)
+      m.box(s*r,h-.28,0,.15,.13,r*2,oak)
+     }
+    }
+    m.mat=0
   }else if(['house','tower','academy','workshop','forge','barracks','church','stable','range'].includes(j.kind)){
     for(const side of [-1,1]){
       m.box(0,-.45,side*1.77,3.75,.61+f*.42,.23,ash)
@@ -140,6 +167,11 @@ export function activity(m,g,cam){
     m.at(b.x,ground(g,b.x,b.z),b.z)
     banner(m,-2.61,14.6,-2.6,t,2.53,1.45)
     banner(m,5.4,5.52,4.18,t,2.4,.92)
+  }
+  if(b.kind==='castle'){
+    m.at(b.x,ground(g,b.x,b.z),b.z,b.a)
+    banner(m,-2.62,10.744,-2.22,t,2.184,1.03)
+    if(b.citadel)banner(m,1.66,13.997,-1.81,t,2.78,1.28)
   }
   if(b.kind==='tower'){
     m.at(b.x,ground(g,b.x,b.z),b.z,b.a)

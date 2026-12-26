@@ -1,9 +1,12 @@
+import {stand} from './revier.js'
 import {step,plan,start,command,cancel,route,tools,names,lookup} from '../tal/sim.js'
 import {distance,radius,ground} from '../tal/world.js'
 import {defend,challenge,fire} from './siege.js'
+import {inside} from './wege.js'
+import {wildInit,wildStep,wildCommand} from './wild.js'
 
-// Each unlock has exactly one host building. The same catalogue drives
-// availability, costs, production and the technology view in the browser.
+// The same catalogue drives availability, costs, production and the
+// technology view in the browser. A new centre can take over civic duties.
 const study=(at,name,info,cost,need=[],seconds=7)=>({at,name,info,cost,need,seconds})
 export const studies={
  charter:study('keep','Stadtrecht','Schaltet Universität, Kirche und Stallung frei.',{food:55,wood:20},['@barracks']),
@@ -39,18 +42,27 @@ export const troops={
  treb:troop('workshop','treb','Zum Schießen aufbauen. 40 Reichweite.',{wood:85,stone:30},130,115,40,1.65,5.5,['lever'],10)
 }
 export const mount=study('tower','Turmkanone','Sprengschaden und 24 Reichweite.',{wood:25,stone:35},['cannon'],6)
-export const all={...studies,...troops,mount}
+export const upgrades={
+ rampart:{...study('castle','Ringmauer','Verstärkt diese Burg um 300 Trefferpunkte und eine zusätzliche Pfeilsalve.',{wood:45,stone:75},['masonry'],12),local:true},
+ citadel:{...study('castle','Zitadelle','Ein hoher Bergfried bringt 400 Trefferpunkte und 5 zusätzliche Reichweite.',{wood:70,stone:120},['crown'],18),local:true}
+}
+export const all={...studies,...troops,...upgrades,mount}
+export const hosts=(b,t)=>b.kind===t.at||b.kind==='center'&&(t===troops.worker||t===studies.charter||t===studies.crown)||b.kind==='keep'&&!!t.local
+export const completed=(g,b,k)=>k==='mount'?!!b.cannon:all[k]?.local?!!b[k]:!!g.tech[k]
 export const engine=k=>k==='treb'||k==='catapult'
 export const clean=g=>{
  g.tech??={};g.queue??=[];g.shots??=[];g.victories??=0
+ wildInit(g)
  return g
 }
 export const byId=(g,id)=>g.buildings.find(o=>o.id===id)
-export function missing(g,item){
+export function missing(g,item,b){
  const wanted=[]
- if(!g.buildings.some(b=>b.kind===item.at))wanted.push(names[item.at])
+ if(!g.buildings.some(host=>host.hp!==0&&hosts(host,item)))wanted.push(names[item.at])
+ if(item===upgrades.rampart&&b?.kind==='keep'&&!g.tech.yard)wanted.push(studies.yard.name)
+ if(item===upgrades.citadel&&!b?.rampart)wanted.push(upgrades.rampart.name)
  for(const k of item.need)if(k.startsWith('@')){
-  if(!g.buildings.some(b=>b.kind===k.slice(1)))wanted.push(names[k.slice(1)])
+  if(!g.buildings.some(b=>b.hp!==0&&b.kind===k.slice(1)))wanted.push(names[k.slice(1)])
  }else if(!g.tech[k])wanted.push(studies[k].name)
  return wanted
 }
@@ -64,11 +76,11 @@ function pay(g,cost,refund=false){
 export function ready(g,b,k){
  if(!Object.hasOwn(all,k))return 'Unbekannter Auftrag.'
  const item=all[k]
- if(!b||item.at!==b.kind)return 'Wähle das passende Gebäude.'
+ if(!b||!hosts(b,item))return 'Wähle das passende Gebäude.'
  if(b.hp===0)return 'Das Gebäude ist außer Gefecht.'
- if(!item.unit&&(k==='mount'?b.cannon:g.tech[k]))return 'Bereits abgeschlossen.'
- if(!item.unit&&g.queue.some(q=>q.k===k&&(k!=='mount'||q.at===b.id)))return 'Bereits in Arbeit.'
- const need=missing(g,item)
+ if(!item.unit&&completed(g,b,k))return 'Bereits abgeschlossen.'
+ if(!item.unit&&g.queue.some(q=>q.k===k&&(!(k==='mount'||item.local)||q.at===b.id)))return 'Bereits in Arbeit.'
+ const need=missing(g,item,b)
  if(need.length)return 'Benötigt '+need.join(' und ')+'.'
  if(g.queue.filter(q=>q.at===b.id).length>=5)return 'Die Warteschlange ist voll.'
  return ''
@@ -76,21 +88,24 @@ export function ready(g,b,k){
 function enqueue(g,b,k){
  const error=ready(g,b,k)||pay(g,all[k].cost)
  if(error)return error
- g.queue.push({id:g.next++,at:b.id,k,left:all[k].seconds})
+ const duration=trainingTime(g,all[k])
+ g.queue.push({id:g.next++,at:b.id,k,left:duration,duration})
  return ''
 }
+export const trainingTime=(g,t)=>t.seconds/(t.unit&&g.buildings.some(b=>b.kind==='wonder'&&b.hp!==0)?2:1)
 export function notice(g,msg){g.event={n:(g.event?.n||0)+1,msg}}
 function complete(g,b,q){
  const k=q.k,item=all[k]
  if(item.unit){
   // Choose an accessible exit on this specific building, then march to the flag.
-  const goal=b.rally||{x:b.x,z:Math.min(65,b.z+(radius[b.kind]||2)+3)}
+  const gate={x:b.x,z:b.z+(radius[b.kind]||2)+3}
+  const goal=b.rally||(validPoint(g,gate)?gate:{x:b.x,z:b.z-(radius[b.kind]||2)-3})
   const u={id:g.next++,kind:k,x:b.x,z:b.z,angle:0,walk:0,path:[],timer:0,job:null,task:null,speed:item.speed,origin:b.id}
   const angle=Math.atan2(goal.x-b.x,goal.z-b.z)
   for(let i=0;i<16;i++){
    const a=angle+i*Math.PI/8,r=radius[b.kind]+1.25
    const pt={x:b.x+r*Math.sin(a),z:b.z+r*Math.cos(a)}
-   if(Math.max(Math.abs(pt.x),Math.abs(pt.z))>67)continue
+   if(!validPoint(g,pt))continue
    const path=route(g,pt,pt)
    if(path&&distance(path.at(-1)||pt,pt)<1){u.x=pt.x;u.z=pt.z;break}
   }
@@ -99,10 +114,11 @@ function complete(g,b,q){
   else if(b.rally)command(g,[u.id],goal)
  }else{
    if(k==='mount')b.cannon=true
+   else if(item.local)b[k]=true
    else g.tech[k]=true
-   if(['yard','mount'].includes(k)){g.finished=k;g.rev++}
-   if(g.raid)for(const o of [...g.buildings,...g.folk])if(o.hp>0&&o.maxHp){
-    const amount=k==='yard'&&o.kind==='keep'?350:k==='masonry'&&['wall','tower'].includes(o.kind)?o.maxHp/2:k==='horses'&&['knight','rider'].includes(o.kind)?35:0
+   if(item.local||['yard','mount'].includes(k)){g.finished=k;g.rev++}
+   for(const o of [...g.buildings,...g.folk])if(o.hp>0&&o.maxHp){
+    const amount=item.local&&o===b?(k==='rampart'?300:400):k==='yard'&&o.kind==='keep'?350:k==='masonry'&&['wall','tower'].includes(o.kind)?o.maxHp/2:k==='horses'&&['knight','rider'].includes(o.kind)?35:0
     o.hp+=amount;o.maxHp+=amount
    }
  }
@@ -110,6 +126,7 @@ function complete(g,b,q){
 }
 export function advance(g,dt){
  step(g,dt)
+ wildStep(g,dt)
  if(g.queue.length){
   const busy=new Set()
   for(const q of g.queue.slice()){
@@ -127,18 +144,28 @@ export function advance(g,dt){
     else{u.deployed=!u.deployed;notice(g,names[u.kind]+(u.deployed?' ist einsatzbereit.':' ist fahrbereit.'))}
    }
  }
- if(g.raid||g.shots.length)defend(g,dt)
+ if(!g.contest&&(g.raid||g.shots.length))defend(g,dt)
 }
-const validPoint=p=>p&&Number.isFinite(p.x)&&Number.isFinite(p.z)&&Math.max(Math.abs(p.x),Math.abs(p.z))<=68
+const validPoint=(g,p)=>p&&Number.isFinite(p.x)&&Number.isFinite(p.z)&&(g.surface?inside(p):Math.max(Math.abs(p.x),Math.abs(p.z))<=68)
 const point=p=>({x:p.x,z:p.z})
 export function execute(g,c){
  if(!c||typeof c!=='object')return 'Ungültiger Befehl.'
  const {op,k,id,p,b,bend}=c,building=byId(g,id)
  const ids=Array.isArray(c.ids)?c.ids.filter(Number.isInteger):[]
  const list=g.folk.filter(o=>ids.includes(o.id)&&o.hp!==0)
+ if((op==='build'&&k==='clear'||op==='timber')&&g.surface&&validPoint(g,p)){
+  const tree=stand(g,p)
+  if(tree&&tree.id===g.next){
+   g.trees.push(tree);g.next++
+   const error=op==='timber'?execute(g,{op:ids.length?'move':'gather',p:point(p),id:tree.id,ids}):start(g,plan(g,k,point(p)),ids)
+   if(error)g.trees.pop()
+   return error
+  }
+  if(op==='timber')return tree?execute(g,{op:ids.length?'move':'gather',p:point(p),id:tree.id,ids}):'Wähle einen Baum am Waldrand.'
+ }
  switch(op){
  case 'build': {
-  if(!Object.hasOwn(tools,k)||!validPoint(p)||b&&!validPoint(b)||bend&&!validPoint(bend))return 'Ungültiger Bauplatz.'
+  if(!Object.hasOwn(tools,k)||!validPoint(g,p)||b&&!validPoint(g,b)||bend&&!validPoint(g,bend))return 'Ungültiger Bauplatz.'
   const job=plan(g,k,point(p),b?point(b):point(p),bend?point(bend):null)
   return start(g,job,ids)
  }
@@ -151,10 +178,10 @@ export function execute(g,c){
   return pay(g,all[q.k].cost,true)
  }
  case 'rally':
-  if(!building||!validPoint(p))return 'Ziel außerhalb des Tals.'
+  if(!building||building.hp===0||!validPoint(g,p))return 'Kein Sammelpunkt möglich.'
   building.rally=point(p);return ''
  case 'trade':{
-  if(!Object.hasOwn(goods,k)||!g.buildings.some(b=>b.kind==='stall'))return 'Kein Markt.'
+  if(!Object.hasOwn(goods,k)||!g.buildings.some(b=>b.kind==='stall'&&b.hp!==0))return 'Kein Markt.'
   const from=k==='food'?'wood':'food'
   const error=pay(g,{[from]:40})
   if(error)return error
@@ -163,22 +190,26 @@ export function execute(g,c){
  case 'gather':{
    const site=lookup(g,id)
    if(!site||!['field','wood','stone'].includes(site.kind))return 'Keine Quelle.'
-   const u=g.folk.filter(o=>o.kind==='worker'&&!o.task).sort((a,b)=>Number(!!a.job)-Number(!!b.job)||distance(a,site)-distance(b,site))[0]
+   const u=g.folk.filter(o=>o.kind==='worker'&&!o.task&&o.hp!==0).sort((a,b)=>Number(!!a.job)-Number(!!b.job)||distance(a,site)-distance(b,site))[0]
    return u&&command(g,[u.id],site,site)?'':'Kein freier Bauer kann das Ziel erreichen.'
  }
  case 'assign':{
-   const sites=k==='food'?g.buildings.filter(b=>b.kind==='field'):k==='wood'?g.trees.filter(t=>!t.cut):k==='stone'?g.sites:[]
+   const sites=k==='food'?g.buildings.filter(b=>b.kind==='field'&&b.hp!==0):k==='wood'?g.trees.filter(t=>!t.cut):k==='stone'?g.sites:[]
    let n=0
+   const assigned=new Map()
+   for(const u of g.folk)if(u.job&&u.hp!==0)assigned.set(u.job,(assigned.get(u.job)||0)+1)
    for(const u of list){
-    const site=sites.slice(0,12).sort((a,b)=>g.folk.filter(o=>o.job===a.id).length-g.folk.filter(o=>o.job===b.id).length)[0]
-    if(site)n+=command(g,[u.id],site,site)
+    if(u.kind!=='worker'||u.task)continue
+    const cost=s=>distance(s,u)+9*(assigned.get(s.id)||0)
+    const site=sites.reduce((best,s)=>!best||cost(s)<cost(best)?s:best,null)
+    if(site&&command(g,[u.id],site,site)){n++;assigned.set(site.id,(assigned.get(site.id)||0)+1)}
    }
    return n?'':'Kein freier Bauer oder keine erreichbare Quelle.'
  }
  case 'move':{
-   if(!validPoint(p))return 'Außerhalb des Heimatgebiets.'
+   if(!validPoint(g,p))return 'Außerhalb des Tals.'
    const site=id&&lookup(g,id)
-   if(site&&!['field','wood','stone'].includes(site.kind))return 'Kein Arbeitsort.'
+   if(id&&(!site||!['field','wood','stone'].includes(site.kind)))return 'Kein Arbeitsort.'
    return command(g,ids,p,site||null,k)?'':'Kein Marsch möglich. Geräte zuerst abbauen.'
  }
  case 'deploy':{
@@ -188,14 +219,15 @@ export function execute(g,c){
   }
   return n?'':'Kein passendes Gerät bereit.'
  }
- case 'fire':return validPoint(p)?fire(g,list,point(p)):'Ungültiges Ziel.'
+ case 'fire':return validPoint(g,p)?fire(g,list,point(p)):'Ungültiges Ziel.'
  case 'attack':{
-  if(!g.raid?.foes.some(o=>o.id===id))return 'Kein Angriffsziel.'
-  for(const u of list)if(u.kind!=='worker'&&!u.setup){u.target=id;u.path=[];u.auto=true}
+  const foes=g.raid?.foes||(g.contest&&g.rival?[...g.rival.buildings,...g.rival.folk,...(g.rival.boats||[])]:[])
+  if(!foes.some(o=>o.id===id&&o.hp!==0))return 'Kein Angriffsziel.'
+  for(const u of list)if(u.kind!=='worker'&&!u.setup){u.target=id;u.path=[];u.auto=true;u.repath=0}
   return ''
  }
  case 'raid':return challenge(g,k)
  case 'withdraw':if(g.raid){g.raid.withdraw=true;return ''}break
  }
- return 'Ungültiger Befehl.'
+ return wildCommand(g,c)
 }

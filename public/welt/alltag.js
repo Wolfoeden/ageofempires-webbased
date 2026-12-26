@@ -80,9 +80,10 @@ export function bustle(m,g,cam,hidden){
   quad(u.x,0,u.z,.56*scale,.61)
   if(cam.d<110)chaff(m,g,u)
  }
+ const keep=g.buildings[0]
  for(let i=0;i<5;i++){
   const n=t*.46+i*3.1,a=n+.72*sin(n*2.9)*.4
-  const x=(i<3?-6.65:-15.05)+1.15*cos(a),z=(i<3?2.45:3.71)+1.01*sin(a)
+  const x=keep.x+10+(i<3?-6.65:-15.05)+1.15*cos(a),z=keep.z+9+(i<3?2.45:3.71)+1.01*sin(a)
   if(g.buildings.some(b=>b.id>10&&Math.hypot(x-b.x,z-b.z)<2.7))continue
   hen(m,x,ground(g,x,z),z,t,i)
   quad(x+.107,0,z-.06,.5,.5)

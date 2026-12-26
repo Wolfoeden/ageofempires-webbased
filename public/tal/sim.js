@@ -1,5 +1,14 @@
+import {inside as inValley,march} from '../welt/wege.js'
+import {harborSite} from '../welt/wild.js'
+import {stand} from '../welt/revier.js'
 import {sin,cos,hypot,sqrt,abs,min,max,PI,atan2,floor,round,rng,clamp,smooth,ground,walkH,radius,plain,bridge,shore,distance,fortR,segment,roadDist} from './world.js'
 export const tools={
+ center:{name:'Dorfzentrum',cost:{wood:95,stone:40}},
+ castle:{name:'Burg',cost:{wood:80,stone:155},req:'charter'},
+ battery:{name:'Feldkatapult',cost:{wood:65,stone:25},req:'gears'},
+ monument:{name:'Denkmal',cost:{wood:25,stone:65},req:'charter'},
+ wonder:{name:'Weltwunder',cost:{wood:340,stone:480},req:'crown'},
+ harbor:{name:'Hafen',cost:{wood:70,stone:15}},
  barracks:{name:'Kaserne',cost:{wood:45,stone:10}},
  range:{name:'Schießplatz',cost:{wood:55}},
  forge:{name:'Schmiede',cost:{wood:40,stone:20}},
@@ -10,8 +19,8 @@ export const tools={
  wall:{name:'Mauer',cost:{stone:5}},house:{name:'Haus',cost:{wood:35,stone:10}},field:{name:'Feld',cost:{wood:18}},tower:{name:'Wachturm',cost:{wood:20,stone:46}},
  raise:{name:'Anheben',cost:{}},cut:{name:'Abtragen',cost:{}},level:{name:'Ebnen',cost:{}},clear:{name:'Roden',cost:{}}
 }
-export const names={pike:'Speerträger',guard:'Schwertkämpfer',archer:'Bogenschütze',bow:'Armbrustschütze',rider:'Reiter',monk:'Priester',catapult:'Katapult',treb:'Tribok',worker:'Bauer',knight:'Ritter',mill:'Windmühle',keep:'Falkenfurt',stall:'Marktstand',wood:'Wald',stone:'Steinbruch',well:'Dorfbrunnen',church:'Kirche',...Object.fromEntries(Object.entries(tools).map(([k,v])=>[k,v.name]))}
-export const lookup=(g,id)=>g.buildings.find(o=>o.id===id)||g.sites.find(o=>o.id===id)||g.trees.find(o=>o.id===id&&!o.cut)
+export const names={boat:'Fischerboot',deer:'Reh',boar:'Wildschwein',lion:'Berglöwe',fish:'Fischschwarm',pike:'Speerträger',guard:'Schwertkämpfer',archer:'Bogenschütze',bow:'Armbrustschütze',rider:'Reiter',monk:'Priester',catapult:'Katapult',treb:'Tribok',worker:'Bauer',knight:'Ritter',mill:'Windmühle',keep:'Falkenfurt',stall:'Marktstand',wood:'Wald',stone:'Steinbruch',well:'Dorfbrunnen',church:'Kirche',...Object.fromEntries(Object.entries(tools).map(([k,v])=>[k,v.name]))}
+export const lookup=(g,id)=>g.buildings.find(o=>o.id===id&&o.hp!==0)||g.sites.find(o=>o.id===id)||g.trees.find(o=>o.id===id&&!o.cut)
 const M=137,half=68,cells=M*M,grid=new WeakMap()
 const ix=(x,z)=>clamp(round(x)+half,0,M-1)+clamp(round(z)+half,0,M-1)*M
 const point=k=>plain(k%M-half,floor(k/M)-half)
@@ -56,6 +65,7 @@ function lineClear(v,a,b){
  return true
 }
 export function route(g,u,target){
+ if(g.surface&&g.blocked)return march(g,u,target)
  const v=navigation(g),from=nearest(v,u),to=nearest(v,target)
  if(from<0||to<0)return null
  const finish=point(to)
@@ -104,7 +114,7 @@ export function command(g,ids,p,site=null,formation='line'){
    const goal=site?site:formation==='wedge'?plain(p.x+(i%2?1:-1)*Math.ceil(i*.5)*1.34,p.z+Math.ceil(i*.5)*1.34):plain(p.x+1.23*lx,p.z+1.28*floor(i/w))
    if(site&&u.kind!=='worker'||!go(g,u,goal))return
    if(u.load)g.stock[u.load]+=u.amount
-   u.auto=false;u.target=null;u.load=null;u.job=site?.id||null;u.timer=site?1.64:0;count++
+   u.auto=false;u.target=null;u.hunt=null;u.load=null;u.job=site?.id||null;u.timer=site?1.64:0;count++
  })
  return count
 }
@@ -137,11 +147,14 @@ export function plan(g,kind,a,b=a,bend=null){
  const fail=txt=>{out.error=txt;return out}
  if(!kind||!Number.isFinite(len)||n>48)return fail('Wähle einen kürzeren Abschnitt.')
  if(tools[kind].req&&!g.tech?.[tools[kind].req])return fail('Erst die nötige Forschung abschließen.')
+ if(kind==='wonder'&&[...g.buildings,...g.jobs].some(o=>o.kind==='wonder'&&o.hp!==0))return fail('Ein Weltwunder pro Reich.')
+ if(kind!=='wall'&&len>.0001)return fail('Wähle einen einzelnen Bauplatz.')
  if(arc&&len<2)return fail('Wähle zwei verschiedene Enden.')
  const earth=['level','raise','cut'].includes(kind)
  let target
  if(kind==='clear'){
   target=g.trees.find(o=>!o.cut&&distance(o,a)<1.46)
+  if(!target&&g.surface)target=stand(g,a)
   if(!target)return fail('Wähle einen Baum aus.')
   out.target=target.id
  }
@@ -155,21 +168,29 @@ export function plan(g,kind,a,b=a,bend=null){
    parts.push({x:a.x+(b.x-a.x)*t,z:a.z+(b.z-a.z)*t,kind,w:len/n||1.8,a:len?atan2(a.z-b.z,b.x-a.x):.22})
  }
  for(const p of parts){
-   if(abs(p.x)>65||abs(p.z)>65)return fail(g.blocked?'Außerhalb deines Baugebiets.':'Zu nah am Talrand.')
+   if(!g.surface&&(abs(p.x)>65||abs(p.z)>65))return fail('Zu nah am Talrand.')
    if(!g.blocked&&bridge(p.x,p.z))return fail('Die Brücke muss begehbar bleiben.')
    const r=earth?(g.surface?4.7:3.1):kind==='wall'?.52:kind==='clear'?0:radius[kind]
-   if(g.blocked&&!earth&&kind!=='wall'&&g.blocked(round(p.x),round(p.z)))return fail('Zu steil oder nicht begehbar.')
-   if(!g.blocked&&!['wall','clear'].includes(kind)&&shore(p.x,p.z)<r+.4)return fail('Halte Abstand zum Ufer.')
-   if(earth&&g.surface){
-    const y=ground(g,p.x,p.z)*2.6
-    if(y<168||y>222)return fail('Hier endet das bearbeitbare Gelände.')
+   if(g.surface&&!inValley(p,r))return fail('Zu nah am Kartenrand.')
+   if(kind==='harbor'){
+    const error=harborSite(g,p)
+    if(error)return fail(error)
    }
-   if(g.surface&&p.z>=-4-r&&p.z<=.5+r&&abs(p.x+10)<5+r&&kind!=='clear')return fail('Lass Platz für den Burghof.')
+   if(g.blocked&&!earth&&kind!=='wall'&&kind!=='harbor'&&g.blocked(round(p.x),round(p.z)))return fail('Zu steil oder nicht begehbar.')
+   if(!g.blocked&&!['wall','clear'].includes(kind)&&shore(p.x,p.z)<r+.4)return fail('Halte Abstand zum Ufer.')
+   if(earth&&g.wet?.(p.x,p.z))return fail('Wähle Land zum Formen.')
+   if(g.tech?.yard&&kind!=='clear'&&g.buildings.some(o=>o.kind==='keep'&&o.hp!==0&&p.z>=o.z+5-r&&p.z<=o.z+9.5+r&&abs(p.x-o.x)<5+r))return fail('Hier steht der Burghof.')
+   if(g.rival){
+    if(g.rival.buildings.some(o=>o.hp!==0&&distance(p,o)<(radius[o.kind]||1)+r+.4))return fail('Hier steht ein gegnerisches Gebäude.')
+    if(g.rival.jobs.some(j=>j.parts.some(q=>distance(p,q)<(radius[j.kind]||2)+r)))return fail('Gegnerische Baustelle.')
+   }
    if(kind!=='clear'){
-    if(g.buildings.some(o=>distance(p,o)<radius[o.kind]+r-(o.kind==='wall'&&kind==='wall'?.95:0)))return fail('Hier steht schon ein Bauwerk.')
+    if(!earth&&g.folk.some(o=>o.deployed&&distance(o,p)<r+1.25))return fail('Hier steht ein Geschütz.')
+    if(g.buildings.some(o=>o.hp!==0&&distance(p,o)<radius[o.kind]+r-(o.kind==='wall'&&kind==='wall'?.95:0)))return fail('Hier steht schon ein Bauwerk.')
     if(g.surface&&kind!=='wall'&&g.sites.some(o=>distance(o,p)<r+1.3))return fail('Halte Abstand zum Steinbruch.')
-    if(kind!=='wall'&&!earth&&g.trees.some(o=>!o.cut&&distance(o,p)<r+.44))return fail('Rode erst die Bäume.')
-    if(!earth&&kind!=='wall'){
+    if(kind!=='wall'&&kind!=='harbor'&&!earth&&g.trees.some(o=>!o.cut&&distance(o,p)<r+.44))return fail('Rode erst die Bäume.')
+    if(!earth&&kind!=='wall'&&kind!=='harbor'){
+     if(g.wet&&[[r,0],[-r,0],[0,r],[0,-r]].some(([x,z])=>g.wet(p.x+x,p.z+z)))return fail('Halte Abstand zum Ufer.')
      const heights=[[r,0],[-r,0],[0,r],[0,-r],[0,0]].map(([x,z])=>ground(g,p.x+x,p.z+z))
      if(max(...heights)-min(...heights)>1.25)return fail('Der Hang ist zu steil. Ebne ihn zuerst.')
     }
@@ -182,8 +203,9 @@ export function plan(g,kind,a,b=a,bend=null){
 export function start(g,work,ids=[]){
  if(work.error)return work.error
  const {kind,a,b,parts,cost}=work
- const selected=g.folk.filter(u=>u.kind==='worker'&&ids.includes(u.id))
- const hands=(selected.length?selected:g.folk.filter(u=>u.kind==='worker')).filter(u=>!u.task).sort((l,r)=>distance(l,a)-distance(r,a))
+ const available=g.folk.filter(u=>u.kind==='worker'&&u.hp!==0)
+ const selected=available.filter(u=>ids.includes(u.id))
+ const hands=(selected.length?selected:available).filter(u=>!u.task).sort((l,r)=>distance(l,a)-distance(r,a))
  const id=g.next++,crew=[]
  for(const u of hands){
   const spot=parts[min(parts.length-1,crew.length)]
@@ -192,12 +214,13 @@ export function start(g,work,ids=[]){
   const path=route(g,u,to)
   if(!path||kind!=='wall'&&distance(path.at(-1)||u,spot)>3.2)continue
   u.path=path;u.rev=g.rev
-  u.task=id;crew.push(u.id)
+  u.task=id;u.blockedAt=null;u.hunt=null;crew.push(u.id)
   if(crew.length>=min(5,parts.length+2))break
  }
  if(!crew.length)return 'Kein freier Bauer kann diese Stelle erreichen.'
  for(const k in cost)g.stock[k]-=cost[k]
- g.jobs.push({...work,id,crew,done:0,total:kind==='wall'?2.15*parts.length:radius[kind]&&kind!=='field'?16:8})
+ const labor={battery:13,center:26,castle:44,monument:18,wonder:96,harbor:20}
+ g.jobs.push({...work,id,crew,done:0,total:kind==='wall'?2.15*parts.length: labor[kind]||(radius[kind]&&kind!=='field'?16:8)})
  return ''
 }
 function end(g,j,ok){
@@ -208,12 +231,16 @@ function end(g,j,ok){
    if(kind==='clear'){
     const o=lookup(g,j.target);if(o)o.cut=true
     g.stock.wood+=32
+   }else if(kind==='battery'){
+    const {x,z}=j.parts[0]
+    // The completed engine is the same movable unit the workshop builds.
+    g.folk.push({id:g.next++,kind:'catapult',x,z,angle:PI,walk:0,path:[],timer:0,job:null,task:null,speed:2.3,deployed:true})
    }else if(['level','raise','cut'].includes(kind)){
     g.edits.push({kind,x:a.x,z:a.z,y:ground(g,a.x,a.z),dy:kind==='raise'?1.72:-1.72})
    }else{
     for(const p of j.parts){
       g.buildings.push({...p,id:g.next++})
-      if(kind==='wall')for(const o of g.trees)if(!o.cut&&distance(o,p)<1.25)o.cut=true
+      if(kind==='wall'||kind==='harbor')for(const o of g.trees)if(!o.cut&&distance(o,p)<(kind==='harbor'?radius.harbor+.45:1.25))o.cut=true
     }
    }
    if(kind==='house'&&g.surface){
@@ -224,8 +251,20 @@ function end(g,j,ok){
  }else for(const k in j.cost)g.stock[k]+=j.cost[k]
  for(const u of g.folk)if(u.task===j.id){
     u.task=null;u.path=[]
+    if(ok&&u.load&&distance(j.a,g.buildings[0])>70){g.stock[u.load]+=u.amount;u.load=null;u.amount=0}
     if(g.surface&&u.job&&!lookup(g,u.job))u.job=g.trees.find(t=>!t.cut)?.id||null
+    // A travelling crew stays available at a remote construction site.
+    if(ok&&u.job&&distance(u,lookup(g,u.job)||u)>70)u.job=null
     if(j.kind==='field'&&ok&&u.id===j.crew[0])u.job=g.buildings.at(-1).id
+    if(ok&&(['center','castle','battery','wonder','monument','harbor'].includes(j.kind)||g.surface&&j.kind==='house'&&distance(j.a,g.buildings[0])>70)){
+      const {x,z}=j.parts[0],r=radius[j.kind]+1.25
+      const a=atan2(u.x-x,u.z-z)
+      for(let i=0;i<8;i++){
+        const dest=plain(x+r*sin(a+i*PI/4),z+r*cos(a+i*PI/4))
+        if(g.blocked?.(dest.x,dest.z))continue
+        if(go(g,u,dest)&&u.path.length)break
+      }
+    }
     u.timer=0
  }
 }
@@ -248,8 +287,47 @@ function walk(g,u,dt){
  u.walk+=f*d*3.18;u.x+=(p.x-u.x)*f;u.z+=(p.z-u.z)*f
  if(f===1)u.path.shift()
 }
+// Pre-index the few buildings affecting economy. Rebuild once after construction.
+const economy=new WeakMap()
+function district(g){
+ let d=economy.get(g)
+ if(!d||d.rev!==g.rev||d.size!==g.buildings.length){
+   const keep=g.buildings.find(o=>o.kind==='keep')
+   const home=g.surface&&keep?{x:keep.x+9.4,z:keep.z+14.7}:{x:-.6,z:5.7}
+   const depots=g.buildings.filter(b=>b.kind==='center')
+   if(!g.contest||keep&&keep.hp!==0)depots.push({...home,keep})
+   else depots.push(...g.buildings.filter(b=>b.kind==='stall'))
+   d={rev:g.rev,size:g.buildings.length,monuments:g.buildings.filter(b=>b.kind==='monument'),depots}
+   economy.set(g,d)
+ }
+ return d
+}
+function deliver(g,u,depots){
+ const places=depots.filter(o=>o.hp!==0&&o.keep?.hp!==0).sort((a,b)=>distance(a,u)-distance(b,u))
+ for(const b of places){
+  const r=b.kind==='center'?radius.center:0
+  if(distance(u,b)<=r+2.4){
+   g.stock[u.load]+=u.amount;u.load=null;u.timer=0
+   return true
+  }
+  const a=atan2(u.x-b.x,u.z-b.z)
+  for(let i=0;i<(r?4:1);i++){
+   const angle=a+i*PI/2
+   const point=r?plain(b.x+(r+1)*sin(angle),b.z+(r+1)*cos(angle)):b
+   const path=route(g,u,point)
+   if(path?.length&&distance(path.at(-1),b)<=r+2.4){
+     u.path=path;u.rev=g.rev;return false
+   }
+  }
+ }
+ // No reachable depot. Keep the load and wait for a gap in the blockade.
+ u.unloadAfter=g.time+2
+ return false
+}
 export function step(g,dt){
  g.time+=dt
+ const {depots,monuments}=district(g)
+ const rate=p=>monuments.some(m=>m.hp!==0&&distance(m,p)<=25)?1.3:1
  for(const u of g.folk){
    if(u.hp===0)continue
    if(u.path.length){
@@ -260,26 +338,24 @@ export function step(g,dt){
     const j=g.jobs.find(j=>j.id===u.task)
     if(!j){u.task=null;continue}
     const k=min(j.parts.length-1,floor(j.done/j.total*j.parts.length)),p=j.parts[k]
-    if(distance(u,p)>3.2&&j.kind!=='wall'&&u.working===j.id){
-     if(u.rev!==g.rev)go(g,u,p)
+    if(j.kind!=='wall'&&distance(u,p)>3.2){
+     // A change of terrain or a new wall can cut a route after departure.
+     // Only a living worker within reach can advance a foundation.
+     if(u.blockedAt!==g.rev){u.blockedAt=g.rev;go(g,u,p)}
      continue
     }
     if(u.at!==k||u.working!==j.id){
       u.at=k;u.working=j.id
       if(distance(u,p)>2.6&&go(g,u,p))continue
     }
-    u.angle=atan2(p.x-u.x,p.z-u.z);j.done+=dt
+    u.angle=atan2(p.x-u.x,p.z-u.z);j.done+=dt*rate(p)
     continue
    }
    if(!u.job&&!u.load)continue
-   if(u.load){
-     const barn={x:-.6,z:5.7}
-     if(distance(u,barn)>2.4){if(!go(g,u,barn))u.load=null;continue}
-     g.stock[u.load]+=u.amount;u.load=null;u.timer=0
-   }
+   if(u.load&&(u.unloadAfter>g.time||!deliver(g,u,depots)))continue
    const o=lookup(g,u.job)
    if(!o){u.job=null;continue}
-   u.timer-=dt
+   u.timer-=dt*rate(o)
    if(u.timer<=0){
     const d=distance(u,o)
     if(d>(o.kind==='field'?3.3:2.35)){
@@ -297,7 +373,13 @@ export function step(g,dt){
     }
    }
  }
- for(const j of g.jobs.slice())if(j.done>=j.total)end(g,j,true)
+ for(const j of g.jobs.slice()){
+  if(j.done>=j.total)end(g,j,true)
+  else if(g.contest&&!g.folk.some(u=>u.task===j.id&&u.hp!==0)){
+    end(g,j,false)
+    g.event={n:(g.event?.n||0)+1,msg:names[j.kind]+' abgebrochen. Der Bautrupp ist gefallen. Material erstattet.'}
+  }
+ }
 }
 
 // Run the village on a fixed clock, even when rendering is delayed. Discard
