@@ -1,7 +1,7 @@
 const tactics=['Sturm','Schildwall','Flanke']
 export function campaign({jump,note,btn,row,changed}){
  const storage='ff:tal:field:1'
- let key,state,visible=false,pending=false,queued=null,timer,error='',moveAt=0
+ let key,state,visible=false,pending=false,queued=null,timer,error='',moveAt=0,period=480
  const fighting=()=>!!state?.battle
  const payload=action=>{
   const [op,...rest]=action.split('-'),arg=rest.join('-')
@@ -18,6 +18,7 @@ export function campaign({jump,note,btn,row,changed}){
  async function send(action='watch'){
   if(pending){if(action!=='watch')queued=action;return}
   clearTimeout(timer)
+  const start=performance.now()
   pending=true
   try{
    if(!key){
@@ -35,7 +36,9 @@ export function campaign({jump,note,btn,row,changed}){
    const prev=state?.battle
    state=answer;error=''
    if(answer.battle){
-    moveAt=performance.now()
+    const received=performance.now()
+    if(prev&&action==='watch')period=Math.max(350,Math.min(1200,.65*period+.35*(received-moveAt)))
+    moveAt=received
     for(const u of answer.battle.units){
      const old=prev?.units.find(v=>v.id===u.id)
      u.fromX=old?.x??u.x;u.fromZ=old?.z??u.z;u.toX=u.x;u.toZ=u.z
@@ -51,7 +54,7 @@ export function campaign({jump,note,btn,row,changed}){
    if(queued){
      const op=queued;queued=null
      if(visible||op==='leave'||fighting())send(op)
-   }else if(visible||fighting())timer=setTimeout(()=>send(),error?3200:fighting()?670:state?.ready?2200:4000)
+   }else if(visible||fighting())timer=setTimeout(()=>send(),error?3200:fighting()?Math.max(110,460-(performance.now()-start)):state?.ready?2200:4000)
   }
  }
  function content(){
@@ -91,7 +94,8 @@ export function campaign({jump,note,btn,row,changed}){
   get battle(){
    const b=state?.battle
    if(b){
-    const t=Math.min(1,(performance.now()-moveAt)/650)
+    const phase=(performance.now()-moveAt)/period
+    const t=phase<.84?phase:1-.16*Math.exp((.84-phase)/.16)
     for(const u of b.units){
      u.x=u.fromX+(u.toX-u.fromX)*t;u.z=u.fromZ+(u.toZ-u.fromZ)*t
     }

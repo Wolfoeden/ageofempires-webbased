@@ -96,13 +96,13 @@ export function assign(g,ids,kind){
  }
  return n
 }
-export function toWorld(m){
+export function toWorld(m,borrow=false){
  const a=m.data
  for(let i=0;i<m.n;i+=7){
    a[i]=X+a[i]*U;a[i+1]=a[i+1]*U+.14;a[i+2]=Z+a[i+2]*U
    a[i+3]/=255;a[i+4]/=255;a[i+5]/=255;a[i+6]=-1-a[i+6]
  }
- return m.array.slice()
+ return borrow?m.array:m.array.slice()
 }
 // Bake footprints and cast shadows into local ground coordinates. The texture
 // follows the height surface and stays stationary during camera movement.
@@ -204,13 +204,35 @@ export function actors(g,cam,battle,hidden){
    x:(field.x-X)/U+u.x,z:(field.z-Z)/U+u.z,id:u.id+50000,enemy:u.team===1,kind:'knight',walk:g.time*8,thrust:battle.approach<=0,angle:(u.team?0:Math.PI)+(battle.approach<=0?(u.team?-1:1)*u.x*.064:0),path:u.move?[1]:[],timer:0
  })))}:g
  const {detail,batches}=collect(g,cam,data.folk,cam.instanced)
- const close={...data,folk:detail}
- if(data.shots?.length>120)close.shots=data.shots.filter((o,i)=>i%Math.ceil(data.shots.length/120)===0)
+ const near=o=>abs(o.x-s.x)<cam.d*1.25+32&&abs(o.z-s.z)<cam.d*1.25+32
+ const buildings=g.buildings.filter((b,i)=>!i||near(b))
+ const close={...data,buildings,folk:detail}
+ if(data.raid){
+  const foes=data.raid.foes.filter(o=>o.hp!==0&&near(o))
+  const extra=collect(g,cam,foes,cam.instanced)
+  for(const [mesh,poses] of extra.batches){
+   const dest=batches.get(mesh)
+   if(dest){for(const value of poses)dest.push(value)}
+   else batches.set(mesh,poses)
+  }
+  close.raid={...data.raid,foes:extra.detail}
+ }
+ if(data.shots?.length){
+  // Stable order keeps the same projectiles visible throughout their arc.
+  const limit=cam.tier>=2?40:88
+  close.shots=[]
+  for(const shot of data.shots){
+   if(g.time-shot.start>shot.seconds||g.time<shot.start)continue
+   if(!near(shot)&&!near({x:shot.tx,z:shot.tz}))continue
+   close.shots.push(shot)
+   if(close.shots.length>=limit)break
+  }
+ }
  activity(live,close,{...s,w:150,h:150,scale:1,near:cam.d<89,hidden})
- const effects=cam.d<385?bustle(live,close,cam,hidden):null
+ const effects=cam.d<((cam.tier||0)>1?100:230)?bustle(live,close,cam,hidden):null
  if(!cam.instanced)expand(batches,live)
  if(g.wild)wildModels(live,g,cam)
- const result=toWorld(live)
+ const result=toWorld(live,true)
  if(cam.instanced)result.batches=batches
  result.effects=effects
  return result
@@ -236,9 +258,46 @@ function screenRanges(mesh,c){
  mesh.ranges=ranges
  return hidden
 }
-export function meshes(){
- let rev=-1,staticMesh,shade,focus
- return (g,cam,battle)=>{
+export function meshes(model,wake){
+ let rev=-1,staticMesh,shade,focus,worker,busy=false,failed=false
+ const tasks=new Map()
+ let token=0
+ function fallback(){
+   worker?.terminate();worker=null;failed=true;busy=false;rev=-1;wake()
+   for(const done of tasks.values())done(null)
+   tasks.clear()
+ }
+ function refresh(g){
+   if(busy)return
+   if(model&&!failed&&typeof Worker!=='undefined'){
+     try{
+       if(!worker){
+         worker=new Worker(new URL('./mason.js',import.meta.url),{type:'module'})
+         worker.onerror=fallback
+         worker.onmessage=({data})=>{
+           if(data.token){
+            const done=tasks.get(data.token)
+            tasks.delete(data.token)
+            done?.(data.result)
+            return
+           }
+           staticMesh=data.mesh;shade=data.shade
+           staticMesh.groups=data.groups;shade.center=data.center
+           busy=false;wake()
+         }
+         const {y,wet,boxes,trees,applied}=model
+         worker.postMessage({model:{y,wet,boxes,trees},applied})
+       }
+       const town=({buildings,sites,trees,rev})=>({buildings,sites,trees,rev})
+       const state={...town(g),edits:g.edits,contest:g.contest,tech:g.tech,rival:g.rival&&town(g.rival)}
+       worker.postMessage({state,focus})
+       busy=true;rev=g.rev
+       return
+     }catch{fallback()}
+   }
+   staticMesh=structures(g,focus);shade=staticMesh.shade;rev=g.rev
+ }
+ function draw(g,cam,battle){
    if(!g||cam.d>3100)return null
    const here=local(cam)
    if(!focus||cam.d<550&&distance(here,focus)>63){
@@ -250,8 +309,16 @@ export function meshes(){
     }
     if(!focus||spot&&distance(spot,focus)>29){focus=spot||{x:0,z:0,village:!g.contest};rev=-1}
    }
-   if(rev!==g.rev){staticMesh=structures(g,focus);shade=staticMesh.shade;rev=g.rev}
+   if(rev!==g.rev)refresh(g)
+   if(!staticMesh)return null
    const hidden=screenRanges(staticMesh,cam)
    return [staticMesh,cam.d<790?actors(g,cam,battle,hidden):null,shade]
  }
+ draw.submit=(job,done)=>{
+   if(!worker||job.rev!==rev)return false
+   worker.postMessage({job,token:++token})
+   tasks.set(token,done)
+   return true
+ }
+ return draw
 }

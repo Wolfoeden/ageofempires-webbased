@@ -115,8 +115,8 @@ export function raster(g,textures){
   if((g.applied||0)!==terrainVersion){terrainVersion=g.applied;cache.clear();fixed=null}
   const {w,h,cx,cz,ex,ey,ez,fx,fz,k,l,ux,uz,focal}=cam
   const [ox,,oz]=objects?.[2]?.center||[4892,193,3392]
-  const sig=[w,h,ex,ey,ez,cx,cz,k].join()
-  if(objects&&!fast&&fixed&&old===objects[0]&&sig===signature){
+  const sig=[w,h,ex,ey,ez,cx,cz,k,fast].join()
+  if(objects&&fixed&&old===objects[0]&&sig===signature){
     const buffer=fixed.p.slice(),depth=fixed.d.slice()
     models(cam,objects[1],depth,buffer)
     return buffer
@@ -194,7 +194,7 @@ export function raster(g,textures){
     pixels[q]=195+(r-195)*fac;pixels[q+1]=215+(green-215)*fac;pixels[q+2]=226+(blue-226)*fac
    }
   }
-  const reach=1890
+  const reach=fast?970:1890
   if(cam.d<reach*1.6)grove(g,cam,reach,(x,y,z,H,pine,light,seed,d)=>{
     if(d<5||cam.d<42&&d<cam.d*.79&&abs((x-ex)*cx+(z-ez)*cz)<H*.34)return
     const X=x-ex,Y=y+H*.5-ey,Z=z-ez
@@ -219,7 +219,7 @@ export function raster(g,textures){
   })
   if(objects){
    models(cam,objects[0],D,pixels,!fast&&cam.d<550?S:null)
-   if(!fast){fixed={p:pixels.slice(),d:D.slice()};signature=sig;old=objects[0]}
+   fixed={p:pixels.slice(),d:D.slice()};signature=sig;old=objects[0]
    models(cam,objects[1],D,pixels)
   }
   return pixels

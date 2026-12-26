@@ -1,3 +1,4 @@
+import {governor,frameSize} from './pace.js'
 import {boxGesture} from './selection.js'
 import {W,H,places,landscape,clamp,sin,cos,min,max,exp,abs,round,PI,atan2,hypot,smooth,mix,camera} from './world.js'
 import {$,spots,hud} from './ui.js'
@@ -7,11 +8,13 @@ import {kingdom} from './game.js'
 const free=new URLSearchParams(location.search).get('frei')==='1'
 let play
 const closest=free?24:12.5
-const objects=meshes()
+let objects=meshes()
+let tier=matchMedia('(pointer:coarse)').matches?1:0
+const measure=governor(tier)
 let view=$('view'),game,draw,worker,ctx,busy=false,pending,renderMode='WebGL 2',framePending=false
 let pose={...places.bend},goal={...pose},name='bend',zoomLock=null
 const keys=new Set(),contacts=new Map(),quiet=matchMedia('(prefers-reduced-motion: reduce)').matches
-let gesture,wasTap=-1e6,lastX=0,lastY=0,last=0,dirty=true,still=0,lastPaint=0,lastHud=0,quality=1,avg=18
+let gesture,wasTap=-1e6,lastX=0,lastY=0,last=0,dirty=true,still=0,lastPaint=0,lastHud=0
 const now=()=>performance.now()
 const width=()=>view.clientWidth||innerWidth,height=()=>view.clientHeight||innerHeight
 const here=(p=pose)=>camera(game,p,width(),height())
@@ -56,13 +59,13 @@ function display({data}){
  const {w,h,pixels}=data
  resize(w,h);ctx.putImageData(new ImageData(pixels,w,h),0,0);busy=false
  reveal()
- if(pending){const p=pending;pending=null;post(p)}
- else if(still&&now()-last>29)tick()
- else if(play&&!quiet&&pose.d<195)schedule()
+ if(pending){pending=null;touch()}
+ else if(still&&now()-last>29)schedule()
+ else if(play&&pose.d<800)schedule()
 }
 let local=null
 function post(data){
- if(busy){pending=data;return}
+ if(busy){pending=true;return}
  busy=true
  if(worker)worker.postMessage(data)
  else {const c=camera(game,data.pose,data.w,data.h);display({data:{...data,pixels:local(c,data.fast,objects(play?.g,c,play?.battle))}})}
@@ -70,11 +73,12 @@ function post(data){
 async function start(){
  const [g,images]=await Promise.all([landscape(undefined,progress),textures()])
  game=g
- const gl=view.getContext('webgl2',{alpha:false,antialias:devicePixelRatio<1.6,powerPreference:'high-performance'})
+ const gl=view.getContext('webgl2',{alpha:false,antialias:false,powerPreference:'high-performance'})
  if(gl){
   try{
    const {gpu}=await import('./gpu.js')
    draw=gpu(gl,g,images)
+   objects=meshes(g,touch)
   }catch(e){
    console.warn(e)
    const canvas=view.cloneNode(false)
@@ -104,33 +108,40 @@ async function start(){
    places.home=width()<height()?{...home,d:116,p:.635}:home
    places.field=field;name='home'
    pose={...places.home};goal={...pose}
-   play=await kingdom(g,jump,touch,()=>here(),()=>name==='home'&&!gesture)
+   play=await kingdom(g,jump,touch,()=>here(),()=>name==='home'&&!gesture,objects.submit)
    if(play.g.contest){pose={...places.home};goal={...pose}}
    $('mode').textContent=renderMode+' · 9,216 × 6,144 km · Falkenfurt'
-   setInterval(()=>{if(now()-last>85)tick()},96)
+   setInterval(()=>{if(!document.hidden&&now()-last>85)schedule()},96)
  }else document.querySelectorAll('.playHelp').forEach(el=>el.hidden=true)
  bind();tick()
 }
 
 function present(t,moving){
  const w=width(),h=height()
- const crowd=(play?.g.folk.length||0)+(play?.g.rival?.folk.length||0)>300
- if(crowd)moving=true
- const limit=draw?(moving?1550000*(quality<.72?.64:1):2530000):(moving?178000:1630000)
- const scale=min(draw?(moving&&quality<.53?1.33:1.8):1.35,Math.sqrt(limit/(w*h)),max(1,devicePixelRatio))
- const a=round(w*scale),b=round(h*scale)
  if(draw){
+  const [a,b]=frameSize(w,h,devicePixelRatio,tier)
   resize(a,b)
   const c=camera(game,pose,a,b)
-  c.instanced=true
-  draw(c,quiet?0:t*.001,moving&&quality<.72,objects(play?.g,c,play?.battle));reveal()
+  c.instanced=true;c.tier=tier;c.moving=moving
+  const state=play?.g,battle=play?.battle
+  c.battle=!!(battle||state?.raid||state?.rival?.folk?.length||state?.shots?.length||
+    state&&(state.folk.length+(state.rival?.folk.length||0)>100))
+  const scene=objects(state,c,battle)
+  if(play&&!scene&&c.d<=3100)return
+  draw(c,quiet?0:t*.001,tier>0,scene);reveal()
  }else{
+  if(busy){pending=true;return}
+  const mass=(play?.g.folk.length||0)+(play?.g.rival?.folk.length||0)>300
+  const fast=moving||mass
+  const scale=min(1.15,Math.sqrt((fast?132000:play?580000:1300000)/(w*h)))
+  const a=round(w*scale),b=round(h*scale)
   const {surface,blocked,wet,water,...state}=play?.g||{}
-  post({pose:{...pose},fast:moving,w:a,h:b,state:play?state:null,battle:play?.battle})
+  post({pose:{...pose},fast,w:a,h:b,state:play?state:null,battle:play?.battle})
  }
  $('viewer').classList.toggle('closeup',!!play&&pose.d<65)
- play?.overlay(here())
- if(t-lastHud>110||!lastHud){hud(here(),name,play?.g);lastHud=t}
+ const camera2d=here()
+ play?.overlay(camera2d)
+ if(t-lastHud>110||!lastHud){hud(camera2d,name,play?.g);lastHud=t}
  lastPaint=t
 }
 function bounded(p){
@@ -142,8 +153,7 @@ function schedule(){
 }
 function touch(){
  dirty=true
- if(game&&now()-last>48)tick()
- else schedule()
+ if(game)schedule()
 }
 function adjust(dx,dz){
  const c=cos(goal.a),s=sin(goal.a)
@@ -161,10 +171,7 @@ function lock(target,px,py){
 function tick(){
  if(!game||$('info').open||document.hidden)return
  const t=now(),dt=min(.09,max(0,t-last)*.001)
- if(last&&dt<.09&&dt>.009&&draw){
-  avg=avg*.89+dt*110
-  quality=clamp(quality+(avg>32?-.05:avg<21?.025:0),.43,1)
- }
+ if(last&&draw&&lastPaint&&last===lastPaint&&(play&&pose.d<800||t<still))tier=measure(t-last)
  last=t
  play?.advance(t)
  const k=(a,b)=>Number(keys.has(a)||keys.has(b))
@@ -180,7 +187,7 @@ function tick(){
   zoomLock=null;name=''
  }
  bounded(goal)
- const f=quiet?1:1-exp(-max(.003,dt)*(gesture?34:12.5))
+ const f=quiet||gesture?1:1-exp(-max(.003,dt)*18)
  const old={...pose}
  for(const a of ['x','z','a','d','p']){
    const diff=goal[a]-pose[a]
@@ -194,12 +201,16 @@ function tick(){
  const moved=['x','z','d','p','a'].some(a=>old[a]!==pose[a])
  if(moved||keys.size)still=t+120
  const anim=t<still
- if(dirty||moved||(anim&&keys.size)||(!anim&&still)||draw&&!quiet&&t-lastPaint>(play&&pose.d<800?14:44)||play&&pose.d<790&&t-lastPaint>(draw?41:pose.d<195?39:83)){
+ // Reduced motion suppresses decorative movement and camera inertia.
+ // Unit movement and incoming fire still follow the display refresh.
+ const live=play&&pose.d<800
+ const due=draw?(live||(!quiet&&t-lastPaint>32)):live&&t-lastPaint>(pose.d<195?30:47)
+ if(dirty||moved||(anim&&keys.size)||(!anim&&still)||due){
   present(t,anim)
   if(!anim)still=0
   dirty=false
  }
- if(anim||keys.size||moved||!quiet&&(draw||play&&pose.d<195&&!busy))schedule()
+ if(anim||keys.size||moved||(draw?(live||!quiet):live&&!busy))schedule()
 }
 function jump(k){
  const spot=places[k]

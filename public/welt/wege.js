@@ -192,7 +192,17 @@ function connect(nav,a,b){
  for(let p=b.prev;p;p=p.prev)chain.push({x:p.x,z:p.z})
  let q=chain[0]
  for(let i=1;i<chain.length;i++){
-   while(i+1<chain.length&&nav.line(q.x,q.z,chain[i+1].x,chain[i+1].z))i++
+   // Verify long straight stretches in logarithmic probes rather than
+   // walking the same prefix once per crossed cell. Every accepted segment
+   // still goes through the full diagonal and obstruction check.
+   let jump=1
+   while(i+jump<chain.length&&nav.line(q.x,q.z,chain[i+jump].x,chain[i+jump].z)){
+    i+=jump;jump*=2
+   }
+   for(jump>>=1;jump;jump>>=1){
+    const t=chain[i+jump]
+    if(t&&nav.line(q.x,q.z,t.x,t.z))i+=jump
+   }
    result.push(q=chain[i])
  }
  return result
@@ -230,21 +240,23 @@ export function march(g,u,p){
  const join=(p,q)=>nav.line(p.x,p.z,q.x,q.z)
  if(join(a,b))return [b]
  const length=max(abs(a.x-b.x),abs(a.z-b.z))
- if(length>36){
+ if(length>20){
    // A column usually shares its long middle section. Recheck both
    // approaches for each member so a wall still separates nearby orders.
    for(const path of nav.trails){
-     if(abs(path[0].x-a.x)+abs(path[0].z-a.z)>17||abs(path.at(-1).x-b.x)+abs(path.at(-1).z-b.z)>17)continue
-     if(join(a,path[0])&&join(path.at(-1),b)){
-      const i=join(a,path[1])?1:0,j=join(path.at(-2),b)?-1:path.length
-      return [...path.slice(i,j),b]
-     }
+     const last=path.length-1,span=Math.min(32,length*.32)
+     if(abs(path[0].x-a.x)+abs(path[0].z-a.z)>span||abs(path[last].x-b.x)+abs(path[last].z-b.z)>span)continue
+     // A flank can join one bend later or split one bend earlier.
+     let i=join(a,path[1])?1:join(a,path[0])?0:-1
+     if(i<0)continue
+     const j=join(path[last-1],b)?last-1:join(path[last],b)?last:-1
+     if(j>=i)return [...path.slice(i,j+1),b]
    }
  }
  const path=(length<112&&search(nav,a,b,1,6500))||search(nav,a,b,6,32000)||search(nav,a,b,3,20000)
- if(path&&length>36){
+ if(path&&length>20){
    nav.trails.unshift([a,...path])
-   if(nav.trails.length>18)nav.trails.pop()
+   if(nav.trails.length>72)nav.trails.pop()
  }
  return path
 }

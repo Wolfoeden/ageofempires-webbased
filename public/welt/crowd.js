@@ -5,7 +5,7 @@ import {walkH} from '../tal/world.js'
 // position, heading and a hit cue, never a copy of the soldier's triangles.
 const shapes=new Map()
 function uniform(u,far){
- const key=u.kind+(u.enemy?'-red':'-blue')+(far?'-far':'')
+ const key=u.kind+(u.deployed?'-open':'')+(u.enemy?'-red':'-blue')+(far?'-far':'')
  if(shapes.has(key))return shapes.get(key)
  const m=new Mesh(140),mounted=u.kind==='knight'||u.kind==='rider'
  const dye=u.enemy?rgb(0xd04c36):blue
@@ -42,7 +42,9 @@ function uniform(u,far){
 }
 export function collect(g,cam,people,instanced){
  const detail=[],batches=new Map()
- const many=people.length>140
+ const many=people.length>140,tier=cam.tier||0
+ const budget=instanced?[20,12,6,3][tier]:4
+ const radius=(many?34:[105,77,52,35][tier])
  for(const u of people){
   if(u.hp===0)continue
   const x=4892+u.x*2.6,z=3392+u.z*2.6
@@ -51,10 +53,10 @@ export function collect(g,cam,people,instanced){
   const [a,b,d]=cam.project(x,y+2,z)
   const margin=28+10*cam.focal/Math.max(1,d)
   if(d<1||a<-margin||b<-margin||a>cam.w+margin||b>cam.h+margin)continue
-  if((d<(many?35:135)&&detail.length<64)||u.kind==='camp'||detail.length<80&&(u.kind==='catapult'||u.kind==='treb')){
+  if((d<radius&&detail.length<budget)||u.kind==='camp'||d<230&&detail.length<budget+4&&(u.kind==='catapult'||u.kind==='treb')){
    detail.push(u);continue
   }
-  const mesh=uniform(u,d>310||people.length>4000||!instanced)
+  const mesh=uniform(u,d>(many?105:240)||people.length>4000||!instanced||tier>=2)
   let batch=batches.get(mesh)
   if(!batch)batches.set(mesh,batch=[])
   const hit=g.time-(u.flashCue??u.flash)<.18?1:0

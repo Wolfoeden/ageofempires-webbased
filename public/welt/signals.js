@@ -1,7 +1,6 @@
 // Short-lived contact cues follow the simulation clock. The command marker
 // uses wall time so it responds immediately, even while a room is syncing.
-export function battleMarks(ctx,c,g,project,signal,ids){
- const selected=new Set(ids)
+export function battleMarks(ctx,c,g,project,signal,ids,selected=new Set(ids)){
  const foes=g.raid?.foes||g.rival?.folk||[]
  const point=(o,h=1)=>project(c,g,o,h)
  function circle(x,y,r,color,width=1.6){

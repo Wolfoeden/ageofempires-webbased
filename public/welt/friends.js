@@ -29,35 +29,46 @@ export async function friends(changed,note){
  const first=await post(room,{})
  localStorage.setItem('ff:last:bund',room)
  let timer,busy=false,online=first.online,last=performance.now(),move=[],broken=false
- let cadence=first.game.contest?385:780
- let serverTime=first.game.time
+ let cadence=first.game.contest?380:590
+ let serverTime=first.game.time,correction=0
  const backlog=[]
  async function read(){
   if(busy||document.hidden&&!backlog.length)return
   clearTimeout(timer);busy=true
-  const head=backlog[0]
+  const head=backlog[0],started=performance.now()
   try{
    const next=await post(room,head||{})
    if(head)backlog.shift()
    online=next.online;broken=false
-   const old=new Map([...first.game.folk,...(first.game.raid?.foes||[]),...(first.game.rival?.folk||[]),...(first.game.boats||[]),...(first.game.rival?.boats||[])].map(o=>[o.id,o]))
-   const units=[...next.game.folk,...(next.game.raid?.foes||[]),...(next.game.rival?.folk||[]),...(next.game.boats||[]),...(next.game.rival?.boats||[])]
+   const old=new Map()
+   const prior=first.game
+   for(const list of [prior.folk,prior.raid?.foes,prior.rival?.folk,prior.boats,prior.rival?.boats]){
+    if(list)for(const u of list)old.set(u.id,u)
+   }
+   const state=next.game
+   const lists=[state.folk,state.raid?.foes,state.rival?.folk,state.boats,state.rival?.boats]
    move=[]
    const now=performance.now()
    // Smooth network jitter with one clock per snapshot. Command bursts
    // may contain no new simulation time, so don't reset cadence on them.
    const delta=(next.game.time-serverTime)*1000
    serverTime=next.game.time
-   if(!head&&delta>100&&delta<1600)cadence=.78*cadence+.22*delta
-   const duration=Math.min(1250,Math.max(95,cadence*1.04))
-   for(const u of units){
+   // The server owns combat. Slew the display clock through normal timing
+   // errors rather than rewinding hit flashes and projectile arcs on receipt.
+   const gap=now-last
+   correction=serverTime-prior.time
+   if(Math.abs(correction)<.8)next.game.time=prior.time
+   else correction=0
+   if(!head&&delta>100&&gap<1750)cadence=.75*cadence+.25*gap
+   const duration=Math.min(1250,Math.max(165,cadence*1.08))
+   for(const units of lists)if(units)for(const u of units){
     const from=old.get(u.id)
     // A hit can arrive near the end of the network update. Start each
     // new visual strike once, keeping the server combat clock unchanged.
-    for(const field of ['flash','fired']){
+    if(u.flash!=null||u.fired!=null)for(const field of ['flash','fired']){
      if(u[field]!=null)u[field+'Cue']=from?.[field]===u[field]?from[field+'Cue']:next.game.time
     }
-    if(from&&Math.hypot(u.x-from.x,u.z-from.z)<10){
+    if(from&&(u.x-from.x)**2+(u.z-from.z)**2<100){
      // Blend the pose on the same timeline as the feet. Stop an old swing
      // at delivery instead of winding the tool backwards through the load.
      const swing=from.job===u.job&&from.timer<=0&&u.timer<0&&!u.path?.length&&!u.load
@@ -81,7 +92,11 @@ export async function friends(changed,note){
    broken=true;online=0
   }finally{
    busy=false
-   timer=setTimeout(read,broken?2800:backlog.length?0:first.game.raid||first.game.contest?320:740)
+   // Target a period between starts. Waiting a second full interval after
+   // every response made slow connections fall even further behind.
+   const period=first.game.raid||first.game.contest?365:575
+   const wait=Math.max(110,period-(performance.now()-started))
+   timer=setTimeout(read,broken?2800:backlog.length?0:wait)
    if(!broken)changed()
   }
  }
@@ -91,19 +106,28 @@ export async function friends(changed,note){
   g:first.game,get online(){return online},
   send(cmd,msg){backlog.push({cmd:encodeOrder(cmd),msg,token:crypto.randomUUID()});read()},
   animate(t){
-   first.game.time+=Math.min(.08,Math.max(0,(t-(this.prev||t))*.001))
+   const dt=Math.min(.09,Math.max(0,(t-(this.prev||t))*.001))
+   const shift=Math.max(-dt*.2,Math.min(dt*.2,correction))
+   first.game.time+=dt+shift
+   correction-=shift
    this.prev=t
    if(!move.length)return
-   const f=Math.max(0,Math.min(1,(t-last)/move[0].duration))
+   const elapsedMs=Math.max(0,t-last),duration=move[0].duration
+   const f=Math.min(1,elapsedMs/duration)
+   // During a late poll, ease the last part of a moving stride into the
+   // confirmed endpoint. Never predict a position through an obstacle.
+   const tail=Math.max(0,elapsedMs-.85*duration)
+   const travelFraction=tail?1-.15*Math.exp(-tail/(duration*.15)):f
+   const settled=elapsedMs>=duration*1.6
    for(const {u,x,z,dx,dz,stride,travel,facing,turn,work,elapsed,approach} of move){
     const arrival=approach>0&&travel>.2
-    const walk=arrival?Math.min(1,f/approach):f
+    const walk=arrival?Math.min(1,f/approach):!settled&&u.path?.length?travelFraction:f
     u.x=x+dx*walk;u.z=z+dz*walk
     u.walk=stride+travel*walk;u.angle=facing+turn*Math.min(1,f*3)
     u.approaching=arrival&&walk<1
     if(elapsed)u.timer=work+elapsed*(arrival?Math.max(0,(f-approach)/(1-approach)):f)
    }
-   if(f===1)move=[]
+   if(settled)move=[]
   }
  }
 }

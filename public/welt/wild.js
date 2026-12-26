@@ -179,14 +179,13 @@ function hunt(g,c){
 function release(u){
  u.hunt=null;u.job=u.oldJob||null;u.oldJob=null
 }
-function roaming(g,o,dt){
+function roaming(g,o,dt,crew){
  const [x,z]=o.home
  if(o.dead){
   if(g.time>=o.dead){delete o.dead;o.x=x;o.z=z;o.hp=o.maxHp}
   return
  }
- const crew=g.folk.filter(u=>u.hunt===o.id&&!u.task&&u.hp!==0)
- if(crew.length){
+ if(crew?.length){
   o.moving=false
   if(o.kind==='lion'&&crew.length<2){crew.forEach(release);o.hp=o.maxHp;return}
   let nearby=0
@@ -252,7 +251,14 @@ export function wildStep(g,dt){
  // One shared herd, one simulation tick, one successful claimant. Rewards
  // belong to the realm whose villagers performed the hunt.
  const hunts=new Map()
- for(const realm of g.realms||[g])for(const u of realm.folk)if(u.hunt&&u.hp!==0)hunts.set(u.hunt,realm)
- for(const o of g.wild)roaming(hunts.get(o.id)||g,o,g.tracks)
+ for(const realm of g.realms||[g])for(const u of realm.folk)if(u.hunt&&u.hp!==0){
+  let party=hunts.get(u.hunt)
+  if(party?.realm!==realm)hunts.set(u.hunt,party={realm,crew:[]})
+  if(!u.task)party.crew.push(u)
+ }
+ for(const o of g.wild){
+  const party=hunts.get(o.id)
+  roaming(party?.realm||g,o,g.tracks,party?.crew)
+ }
  g.tracks=0
 }

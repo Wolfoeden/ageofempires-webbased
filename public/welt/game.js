@@ -1,3 +1,4 @@
+import {planner} from './pathwork.js'
 import {industry,sources,resourcePoints,supplyRange} from './industry.js'
 import {treesIn,landscapeTool,areaPlan,corners} from './landwork.js'
 import {workforce} from './labor.js'
@@ -29,7 +30,7 @@ const title=g=>{
  return [ranks[i],i===ranks.length-1?'Dein Reich ist erblüht.':(2*(i+1)**2-n)+(2*(i+1)**2-n===1?' Bauwerk':' Bauwerke')+' bis zum Rang „'+ranks[i+1]+'“.']
 }
 
-export async function kingdom(map,jump,touch,camera,atHome){
+export async function kingdom(map,jump,touch,camera,atHome,submit){
  const tray=$('tray'),hint=$('hint'),marks=$('marks'),ctx=marks.getContext('2d')
  let g,saveWarning=false,shared,tab=0,branch=0,mode='',bend=null,creating=false
  function note(text,ms=3300){
@@ -233,8 +234,13 @@ export async function kingdom(map,jump,touch,camera,atHome){
   const points=kind==='sawmill'?treesIn(g,map,{x:x-22,z:z-22},{x:x+22,z:z+22}).sort((u,v)=>distance(u,b)-distance(v,b)):[]
   return resourcePoints(g,b,points)
  }
+ const schedulePaths=submit&&!shared&&planner(g,submit,error=>{
+   if(error)note(error)
+   save();touch()
+ })
  function send(command,msg=''){
    if(shared){shared.send(command,msg);return true}
+   if(schedulePaths&&schedulePaths(command))return true
    const error=execute(g,command)
    if(error)note(error)
    else {save();if(msg)note(msg,1900)}
@@ -246,7 +252,7 @@ export async function kingdom(map,jump,touch,camera,atHome){
   const [rank]=title(g)
   if(facing===false&&g.rival?.buildings.length)orient()
   set(header,(g.contest?'Reich '+(g.contest.side+1):g.tech.crown?'Kronland':g.tech.charter?'Stadtrecht':rank)+' · Tag '+(1+Math.floor(g.time/300)))
-  if(shared)$('company').lastChild.textContent=shared.online?shared.online+'/4 · Einladen':'Verbinde …'
+  if(shared)set($('company').lastChild,shared.online?shared.online+'/4 · Einladen':'Verbinde …')
   $('combat').hidden=!g.raid
   if(g.raid){
    const keep=g.buildings.find(o=>o.kind==='keep')
@@ -641,11 +647,13 @@ export async function kingdom(map,jump,touch,camera,atHome){
    war.hide();update();return true
  }
  function hover(c,x,y){if(kind&&!chosen){pointer=target(c,x,y);touch()}}
+ let selectedIds,chosenSet
  function overlay(c){
 
    if(marks.width!==c.w||marks.height!==c.h){marks.width=c.w;marks.height=c.h}
    ctx.clearRect(0,0,c.w,c.h)
-   const selected=new Set(ids)
+   if(selectedIds!==ids){selectedIds=ids;chosenSet=new Set(ids)}
+   const selected=chosenSet
    const mass=g.folk.length+(g.rival?.folk.length||0)>350
    if(c.d>420){
     for(const o of [...g.buildings,...g.folk,...rivals(),...g.boats,...g.jobs.map(j=>j.a)]){
@@ -662,7 +670,7 @@ export async function kingdom(map,jump,touch,camera,atHome){
      ctx.beginPath();ctx.arc(a,b,r,0,Math.PI*2);ctx.stroke();ctx.fill()
     }
    }
-   battleMarks(ctx,c,g,project,signal,ids)
+   battleMarks(ctx,c,g,project,signal,ids,selected)
    if(c.d>820&&!kind)return
    const line=(pts,col,width=1,fill='')=>{
     ctx.beginPath()
@@ -677,13 +685,14 @@ export async function kingdom(map,jump,touch,camera,atHome){
    }
    const ring=(u,r,col)=>line(Array.from({length:25},(_,i)=>({x:u.x+Math.sin(i*Math.PI/12)*r,z:u.z+Math.cos(i*Math.PI/12)*r})),col,1.8)
    const square=(p,r)=>[[-1,-1],[1,-1],[1,1],[-1,1]].map(([a,b])=>({x:p.x+a*r,z:p.z+b*r}))
+   const picked=ids.length?g.folk.filter(o=>selected.has(o.id)):[]
    if(ids.length>36){
     ctx.fillStyle='#ffec92'
-    for(const u of g.folk)if(selected.has(u.id)){
+    for(const u of picked){
      const [a,b,d]=project(c,g,u)
      if(d>0&&a>=0&&b>=0&&a<c.w&&b<c.h)ctx.fillRect(a-2,b,5,2)
     }
-   }else for(const u of g.folk)if(selected.has(u.id))ring(u,.84,'#ffec92')
+   }else for(const u of picked)ring(u,.84,'#ffec92')
    if(via)ring(via,1.9,'#ffb566')
    if(panel==='network')for(const b of g.buildings)if(schools.has(b.id))ring(b,radius[b.kind]||2,'#ffec92')
    if(focus)ring(focus,radius[focus.kind]||1,'#ffec92')
@@ -695,16 +704,16 @@ export async function kingdom(map,jump,touch,camera,atHome){
      ctx.fillStyle=u.team?'#ff8b79':'#8bd6ff';ctx.fillRect(x-8,y+1,16*u.hp/100,2)
     }
    }
-   if(ids.length<40)for(const u of g.folk)if(selected.has(u.id)&&engine(u.kind))ring(u,reach(g,u),'#ffdf82')
+   if(ids.length<40)for(const u of picked)if(engine(u.kind))ring(u,reach(g,u),'#ffdf82')
    if(focus&&!focus.enemy&&['tower','castle','keep'].includes(focus.kind))ring(focus,reach(g,focus),'#ffdf82')
    if(industry(focus?.kind))ring(focus,supplyRange,'#ffec92')
    if(focus?.kind==='hospital')ring(focus,16,'#a5e5bb')
    if(focus?.kind==='monument')ring(focus,25,'#ffdf82')
-   if(panel==='squad'&&roster(g,ids).some(u=>u.kind==='worker')||focus?.kind==='boat')for(const o of g.fish)if(distance(o,local(c))<100)ring(o,1.9,'#a4f6f7')
+   if(panel==='squad'&&picked.some(u=>u.kind==='worker')||focus?.kind==='boat')for(const o of g.fish)if(distance(o,local(c))<100)ring(o,1.9,'#a4f6f7')
    // One readable route with the destination of every formation slot.
    // Hundreds of overlapping paths used to obscure the fighters.
    let drawn=0
-   for(const u of g.folk)if(selected.has(u.id)&&u.path.length){
+   for(const u of picked)if(u.path.length){
     const color=u.assault||u.target!=null?'#ff8b67':'#ffeba0'
     if(ids.length<=4||!drawn){
      line([u,...u.path],color+'b0',1.5)
@@ -717,11 +726,12 @@ export async function kingdom(map,jump,touch,camera,atHome){
    if(focus?.rally){line([focus,focus.rally],'#ffea94',2);ring(focus.rally,.86,'#fff')}
    const queues=new Map()
    for(const q of g.queue)if(!queues.has(q.at))queues.set(q.at,q)
-   for(const u of [...g.buildings,...g.folk,...g.boats,...(g.raid?.foes||rivals())]){
+   const labels=mass?[g.buildings,g.boats,g.rival?.buildings||[],ids.length<=20?picked:[],focus&&!radius[focus.kind]&&!selected.has(focus.id)?[focus]:[],g.enginesChanging?g.folk.filter(u=>u.setup):[]]:[g.buildings,g.folk,g.boats,g.raid?.foes||rivals()]
+   for(const list of labels)for(const u of list){
     if(mass&&!radius[u.kind]&&!u.setup&&!(ids.length<=20&&selected.has(u.id))&&u!==focus)continue
     if((u.hp==null||u.hp===0||u.hp===u.maxHp&&!u.enemy&&!selected.has(u.id))&&!u.setup&&!queues.has(u.id))continue
     const [x,y,z]=project(c,g,u,({tower:10,keep:(u.enemy?u.yard:g.tech.yard)?15:11,camp:9,church:12,treb:6,knight:3.5,rider:3.5,bridge:2}[u.kind]|| (radius[u.kind]?7:2.6)))
-    if(z<=0)continue
+    if(z<=0||x< -15||x>c.w+15||y< -6||y>c.h+6)continue
     const q=queues.get(u.id)
     ctx.fillStyle='#192124';ctx.fillRect(x-14,y,28,5)
     ctx.fillStyle=q||u.setup?'#ffcd75':u.enemy?'#ff897a':'#83d3b1'
