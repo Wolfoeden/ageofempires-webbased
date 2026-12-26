@@ -2,7 +2,7 @@ import {W,H,visible,geometry,elements,grove,rand,smooth,mix,clamp,abs,min,max,ce
 
 // Perspective depth prepass. Reconstruct the ground point for each covered pixel
 // so the visible terrain can use one texture lookup regardless of overdraw.
-function triangle(D,w,h,v,a,b,c,pix=null,R=0,G=0,B=0){
+function triangle(D,w,h,v,a,b,c,pix=null,R=0,G=0,B=0,mat=255){
  const x=v[a],y=v[a+1],z=v[a+2],x1=v[b],y1=v[b+1],z1=v[b+2],x2=v[c],y2=v[c+1],z2=v[c+2]
  if(z<=0||z1<=0||z2<=0)return
  const l=max(0,ceil(min(x,x1,x2))),r=min(w-1,floor(max(x,x1,x2)))
@@ -16,7 +16,7 @@ function triangle(D,w,h,v,a,b,c,pix=null,R=0,G=0,B=0){
    for(let i=l+j*w,end=r+j*w;i<=end;i++,f+=k,g+=n){
     if(f<-.00001||g<-.00001||f+g>1.00001)continue
     const depth=z+f*(z1-z)+g*(z2-z)
-    if(depth>D[i]){D[i]=depth;if(pix){pix[4*i]=R;pix[4*i+1]=G;pix[4*i+2]=B}}
+    if(depth>D[i]){D[i]=depth;if(pix){pix[4*i]=R;pix[4*i+1]=G;pix[4*i+2]=B;pix[4*i+3]=mat}}
    }
  }
 }
@@ -24,10 +24,39 @@ function sample(T,p,u,v,c){
  const i=p+c
  return mix(mix(T[i],T[i+4],u),mix(T[i+12288],T[i+12292],u),v)
 }
-function models(c,data,D,pixels){
+// Resolve the materials on the visible surface once per camera change.
+// Use the alpha byte as a temporary material index for this opaque layer.
+function surfaceLight(c,D,pixels,S,light){
+ const {w,h,ex,ey,ez,cx,cz,fx,fz,k,l,ux,uz,focal}=c
+ for(let j=0;j<h;j++){
+  const ny=(h*.5-j)/focal,rayY=-k+l*ny
+  let dx=fx+ny*ux-w*.5*cx/focal,dz=fz+ny*uz-w*.5*cz/focal
+  for(let i=j*w,end=i+w;i<end;i++,dx+=cx/focal,dz+=cz/focal){
+   const q=i*4,mat=pixels[q+3]
+   if(mat===255)continue
+   pixels[q+3]=255
+   const d=1/D[i],x=ex+dx*d-4892,y=ey+rayY*d-193,z=ez+dz*d-3392
+   const leaf=mat===8||mat===11
+   const tx=(x+.63*z)*99,tz=(y+.34*z)*99
+   const sample=S[4*((tx&511)+512*(tz&511))+1]-128
+   const X=512+(x+.92*y)*7/2.6|0,Z=512+(z-.55*y)*7/2.6|0
+   const shade=light?.[4*(Z*1024+X)+2]||0
+   let f=(1+sample*(leaf?.0033:.0016))*(shade>(30.2+y)*2.65?.73:1)
+   if(mat===2||mat===3||mat===6){
+    const row=y*(mat===2?1.43:2.52)
+    const col=(x+.88*z)*(mat===2?.73:1.55)+.5*(floor(row)&1)
+    f*=.91+.2*rand(floor(row)*3701+floor(col))
+    if(row-floor(row)<.12||col-floor(col)<.067)f*=1-.216*(1-smooth(88,240,d))
+   }
+   pixels[q]*=f*(leaf?.82:1.04);pixels[q+1]*=f*(leaf?.88:1);pixels[q+2]*=f*(leaf?.95:.97)
+  }
+ }
+}
+function models(c,data,D,pixels,S=null){
  if(!data)return
  const v=new Float32Array(9)
- for(let i=0;i<data.length;i+=21){
+ const ranges=data.ranges||[0,data.length]
+ for(let k=0;k<ranges.length;k+=2)for(let i=ranges[k];i<ranges[k+1];i+=21){
    let skip=false
    for(let j=0;j<3;j++){
      const p=i+7*j,dx=data[p]-c.ex,dy=data[p+1]-c.ey,dz=data[p+2]-c.ez
@@ -37,7 +66,30 @@ function models(c,data,D,pixels){
      v[j*3+1]=c.h*.5-(dx*c.ux+dy*c.l+dz*c.uz)*c.focal/d
      v[j*3+2]=1/d
    }
-   if(!skip)triangle(D,c.w,c.h,v,0,3,6,pixels,data[i+3]*255,data[i+4]*255,data[i+5]*255)
+   if(!skip){
+     const shade=-data[i+6]
+     if(shade>=8){
+       triangle(D,c.w,c.h,v,0,3,6,pixels,(data[i+3]+data[i+10]+data[i+17])*85,(data[i+4]+data[i+11]+data[i+18])*85,(data[i+5]+data[i+12]+data[i+19])*85,S?shade:255)
+     }else triangle(D,c.w,c.h,v,0,3,6,pixels,data[i+3]*255,data[i+4]*255,data[i+5]*255,S?shade:255)
+   }
+ }
+ if(S)surfaceLight(c,D,pixels,S,data.shade)
+ const eff=data.effects
+ if(eff)for(let i=0;i<eff.length;i+=42){
+   const smoke=eff[i+6],x=(eff[i]+eff[i+14])*.5,y=(eff[i+1]+eff[i+15])*.5,z=(eff[i+2]+eff[i+16])*.5
+   const [u,v,d]=c.project(x,y,z)
+   if(d<1.6)continue
+   const w=Math.min(118,Math.hypot(x-eff[i],y-eff[i+1],z-eff[i+2])*.63*c.focal/d),h=w*(smoke?1:Math.max(.22,c.k)*.85)
+   const left=max(0,ceil(u-w)),right=min(c.w-1,floor(u+w)),top=max(0,ceil(v-h)),bottom=min(c.h-1,floor(v+h))
+   for(let j=top;j<=bottom;j++)for(let a=left;a<=right;a++){
+    const k=j*c.w+a
+    if((d-(smoke?0:.85))*D[k]>1)continue
+    const weight=max(0,1-((u-a)/w)**2-((v-j)/h)**2)**2*eff[i+5]
+    const q=4*k
+    pixels[q]=mix(pixels[q],smoke?232:35,weight)
+    pixels[q+1]=mix(pixels[q+1],smoke?219:28,weight)
+    pixels[q+2]=mix(pixels[q+2],smoke?200:18,weight)
+   }
  }
 }
 export function raster(g,textures){
@@ -132,8 +184,10 @@ export function raster(g,textures){
     }
     if(objects?.[2]&&abs(x-4892)<190&&abs(z-3392)<190){
       const offset=4*((512+(x-4892)*7/2.6|0)+(512+(z-3392)*7/2.6|0)*1024)
-      const light=objects[2][offset]/255,dust=objects[2][offset+1]/255
-      r=mix(r,176,dust)*(1-.46*light);green=mix(green,146,dust)*(1-.395*light);blue=mix(blue,99,dust)*(1-.29*light)
+      const fleck=S[4*(((x*128)&511)+512*((z*128)&511))+1]-128
+      const light=objects[2][offset]/255,dust=clamp(objects[2][offset+1]*(1+fleck*.0038)/255)
+      const exposure=1+fleck*.0023
+      r=mix(r,176*exposure,dust)*(1-.46*light);green=mix(green,146*exposure,dust)*(1-.395*light);blue=mix(blue,99*exposure,dust)*(1-.29*light)
     }
     const zf=depth*haze,fac=1/(1+zf*zf*(1+zf))
     pixels[q]=195+(r-195)*fac;pixels[q+1]=215+(green-215)*fac;pixels[q+2]=226+(blue-226)*fac
@@ -141,7 +195,7 @@ export function raster(g,textures){
   }
   const reach=1890
   if(cam.d<reach*1.6)grove(g,cam,reach,(x,y,z,H,pine,light,seed,d)=>{
-    if(d<5)return
+    if(d<5||cam.d<42&&d<cam.d*.79&&abs((x-ex)*cx+(z-ez)*cz)<H*.34)return
     const X=x-ex,Y=y+H*.5-ey,Z=z-ez
     const size=H*1.26*focal/d
     const xx=w*.5+(X*cx+Z*cz)*focal/d-size*.5,yy=h*.5-(X*ux+Y*l+Z*uz)*focal/d-size*.5
@@ -163,17 +217,10 @@ export function raster(g,textures){
     }
   })
   if(objects){
-   models(cam,objects[0],D,pixels)
+   models(cam,objects[0],D,pixels,!fast&&cam.d<550?S:null)
    if(!fast){fixed={p:pixels.slice(),d:D.slice()};signature=sig;old=objects[0]}
    models(cam,objects[1],D,pixels)
   }
   return pixels
  }
 }
-
-
-
-
-
-
-

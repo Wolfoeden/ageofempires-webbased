@@ -11,6 +11,10 @@ In Falkenfurt baust du auf einem Hochplateau dein eigenes Reich auf. Die Landsch
 - **Feldzug** bietet drei Szenarien und eine eigene Testliga. Unter **Rangliste** startet ihr ein Duell. Meldet euch mit zwei getrennten Browserprofilen oder Geräten auf derselben Instanz kampfbereit. Eine Person greift die andere an. Beide erhalten zehn Ritter. Schildwall schlägt Sturm, Sturm schlägt Flanke und Flanke schlägt Schildwall. Jeder Sieg bringt 25 Punkte, eine Niederlage kostet bis zu 15. Eine Partie läuft auch weiter, wenn der Tab geschlossen wird.
 - Dein Dorf ist vor Angriffen geschützt. Die Simulation pausiert im Hintergrund. Nach einem Duell gelten 30 Sekunden Waffenruhe, danach ist eine erneute Anmeldung erforderlich.
 
+## Dorfleben
+
+Mit zwei Fingern über dem Weizenfeld oder dem Mausrad über dem Markt kannst du bis zu den Figuren zoomen. Mit dem Augensymbol oder H blendest du das Menü aus. Bewegungen und Lasten der Bauern folgen ihrem aktuellen Auftrag. Obstbäume, Gärten, Verkaufsstände mit Händlern und Hühner sind Kulisse. Sie liefern keine zusätzlichen Rohstoffe und ändern die Wegfindung nicht.
+
 ## Gemeinsam spielen
 
 Wähle **Zusammen spielen**, dann **Reich gründen**. Teile den Einladungslink mit bis zu drei weiteren Personen. Alle, die diesen Link haben, können im selben Dorf bauen, forschen und Befehle erteilen. Der Link bleibt auch nach dem Spiel gültig. Behandle ihn vertraulich. Über **Letztes Reich öffnen** gelangst du auf demselben Gerät zurück. Bei Inaktivität pausiert das Spiel, nach 18 Sekunden ohne Verbindung wird ein Platz für einen neuen Mitspieler frei.
@@ -43,4 +47,5 @@ Der lokale Server legt die Datei `worlds.sqlite` im Verzeichnis `~/.falkenfurt` 
 ## Lizenz
 
 Eigenständiger Spielcode und die für Falkenfurt erzeugten Spielgrafiken in diesem Repository stehen unter der [MIT-Lizenz](LICENSE), soweit Rechte daran bestehen. Die Grafiken wurden mit Unterstützung generativer Bildwerkzeuge erstellt. Externe Abhängigkeiten unterliegen ihren eigenen Lizenzen. Dieses unabhängige Projekt enthält keine Spieldateien kommerzieller Vorbilder.
+
 

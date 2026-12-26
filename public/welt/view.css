@@ -217,3 +217,73 @@ progress{width:205px;height:6px;accent-color:var(--gold)}
  #hud:has(#realm:not([hidden])) #atlas{display:none}
 }
 
+/* Keep the centre of the field clear on small screens. */
+#hud:has(#realm:not([hidden])){
+ --line:#d0ad706e;
+ background:linear-gradient(180deg,#12181783,transparent 15%,transparent 86%,#100f0a3b)
+}
+#stock,#dock,#tray,#company,#hud:has(#realm:not([hidden])) :is(aside>*,#north,.stack,#map){
+ background:linear-gradient(160deg,#242a24eb,#171b18ea);
+ border:1px solid #e6ca8d7a;box-shadow:0 3px 12px #100f0b47,inset 0 1px #fff2d018;
+ color:#f1ddaf
+}
+#stock,#dock{padding:4px;border-radius:8px}
+#stock{padding:8px 4px;color:#fff4db;font-size:17px}
+#stock span{padding-inline:13px;font-variant-numeric:tabular-nums}
+#dock button{gap:4px;min-height:44px;font-weight:400;color:#fff2d6}
+#dock svg{width:23px;height:23px}
+#tray{color:#fff4dc;background:linear-gradient(160deg,#272a22fa,#181c1afc)}
+#tray button{background:#ffdf8c08}
+#tray h3{font-size:19px}
+#company{top:calc(58px + max(var(--pad),env(safe-area-inset-top)))}
+.closeup #hud:has(#tray[hidden]) #atlas{visibility:hidden}
+.closeup #hud:has(#tray[hidden]) :is(.stack,aside,header,#north,#company){opacity:.82}
+.closeup #hud:has(#tray[hidden]) :is(.stack,aside,#north,#company):hover{opacity:1}
+#hud:has(#realm:not([hidden])) aside>*:hover,#dock button:hover,#tray button:not(:disabled):hover{background-color:#b89a572f;color:#fff9dd}
+#hud:has(#realm:not([hidden])) aside>*:hover{background:#282b20}
+@media(min-width:761px) and (min-height:521px){
+ #hud:has(#realm:not([hidden])) #atlas{width:clamp(124px,12vw,175px)}
+ #hud:has(#realm:not([hidden])) #controls{gap:8px}
+ #hud:has(#realm:not([hidden])) .stack button{width:40px;height:40px}
+}
+@media(max-width:900px){
+ #stock{font-size:16px;padding:7px 3px}
+ #stock span{padding-inline:8px}
+}
+@media(max-width:760px) and (min-height:521px){
+ #hud:has(#realm:not([hidden])){--pad:9px}
+ #hud:has(#realm:not([hidden])) h1{font-size:20px}
+ #hud:has(#realm:not([hidden])) header p{margin-top:3px}
+ #stock{top:calc(max(9px,env(safe-area-inset-top)) + 43px);max-width:calc(100vw - 14px);padding:6px 3px}
+ #stock span{font-size:clamp(13px,3.8vw,16px);min-width:0;gap:4px;padding-inline:clamp(4px,1.8vw,10px)}
+ #stock b{min-width:0;text-overflow:ellipsis;overflow:hidden}
+ #stock svg{width:17px;height:17px}
+ #company{left:9px;top:calc(max(9px,env(safe-area-inset-top)) + 81px);min-height:33px;padding:5px 9px;font-size:13px}
+ #company svg{width:16px;height:16px}
+ #console{bottom:max(6px,env(safe-area-inset-bottom));gap:5px}
+ #dock{padding:3px}
+ #dock button{min-height:47px;gap:3px;padding:4px 1px}
+ #dock svg{width:20px;height:20px}
+ #hud:has(#realm:not([hidden])) #atlas{width:102px;bottom:calc(67px + env(safe-area-inset-bottom))}
+ #hud:has(#realm:not([hidden])) #scale{display:none}
+ #hud:has(#realm:not([hidden])) #controls{gap:6px;bottom:calc(67px + env(safe-area-inset-bottom))}
+ #hud:has(#realm:not([hidden])) #controls .stack button{width:39px;height:39px}
+ #hud:has(#realm:not([hidden])) #north,#hud:has(#realm:not([hidden])) #needle{width:40px;height:40px}
+ #hud:has(#tray:not([hidden])) #controls{top:calc(max(9px,env(safe-area-inset-top)) + 85px);bottom:auto}
+ #tray{padding:10px 12px;border-radius:8px}
+ #tray h3{font-size:17px}
+ #tray .tabs{margin:4px 0}
+ #tray .tabs button{padding-block:8px}
+ #tray .row{margin-top:6px;gap:5px}
+ #tray .row button{min-height:40px;padding:6px 7px}
+}
+@media(max-height:520px){
+ #stock{padding-block:6px}
+ #company{top:50px}
+ #dock{padding:3px}
+ #dock button{min-height:42px}
+}
+@media(max-width:372px){
+ #dock button{letter-spacing:-.25px}
+ #stock span{padding-inline:4px}
+}

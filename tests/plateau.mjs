@@ -96,4 +96,46 @@ assert.equal(post(a,'ready').ready,false)
 assert.equal(l.bouts.length,0)
 console.log('PASS: construction, work resumption, recruits, online expiry, simultaneous battle, rating and protection')
 
+// Rendering must leave both the solo save and the shared simulation intact.
+{
+ const test=found(map),drawScene=meshes()
+ const poses=[{...home,d:116},{x:4858.2,z:3415,d:16.4,p:.41,a:-.42},{x:4891,z:3402,d:12.5,p:.36,a:.59}]
+ const loads=new Set(),jobs=new Set()
+ let cached,changed
+ for(let j=0;j<90;j++){
+  for(let n=0;n<12;n++)step(test,1/60)
+  const c=camera(map,poses[j%poses.length],j%2?390:1440,j%2?844:840)
+  const before=JSON.stringify(test)
+  const [town,folk,shade]=drawScene(test,c)
+  assert.equal(JSON.stringify(test),before)
+  assert(folk.length&&folk.every(Number.isFinite)&&folk.effects.every(Number.isFinite))
+  if(cached)assert.equal(town,cached)
+  else {
+   assert(town.every(Number.isFinite)&&shade.length===4*1024*1024)
+   assert(shade.some((x,i)=>i%4===2&&x>0))
+   assert(town.groups.length>50)
+   cached=town
+  }
+  assert(town.ranges.length&&!(town.ranges.length%2))
+  for(let i=0;i<town.ranges.length;i++){
+    const a=town.ranges[i]
+    assert(a%21===0&&a>=0&&a<=town.length)
+    if(i>0)assert(a>town.ranges[i-1])
+  }
+  // Wheat and field workers must remain visible together at minimum range.
+  if(j%3===1){
+   const b=town.groups.find(o=>o.id===7)
+   assert(town.ranges.some((a,i,r)=>i%2===0&&a<=b.start&&r[i+1]>=b.end))
+  }
+  for(const u of test.folk){
+   if(u.load)loads.add(u.load)
+   if(u.timer<0&&!u.path.length)jobs.add(u.job)
+  }
+  if(j===0)changed=folk
+  if(j===6)assert(folk.some((n,k)=>n!==changed[k]))
+ }
+ assert.deepEqual(loads,new Set(['food','wood','stone']))
+ assert(jobs.size>=5)
+ console.log('PASS: working poses and loads, field sightline, camera culling, effect buffers and save isolation')
+}
 

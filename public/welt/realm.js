@@ -1,3 +1,7 @@
+import {bustle} from './alltag.js'
+import {adorn} from '../tal/baukunst.js'
+import {yards} from '../tal/hof.js'
+import {copses,footpaths,meadow} from './haine.js'
 import {ground,rng,radius,distance} from '../tal/world.js'
 import {Mesh,rgb,stone,oak,ash,tint} from '../tal/mesh.js'
 import {buildModel} from '../tal/town.js'
@@ -5,7 +9,7 @@ import {activity} from '../tal/life.js'
 import {command,tools,route} from '../tal/sim.js'
 import {hypot,abs,min,max,round,smooth,clamp} from './world.js'
 export const X=4892,Z=3392,U=2.6
-export const home={x:X-7,z:Z,d:167,p:.664,a:.36}
+export const home={x:X-15,z:Z-1,d:132,p:.68,a:.32}
 export const field={x:X+178,z:Z-148,d:101,p:.84,a:0}
 export const local=p=>({x:(p.x-X)/U,z:(p.z-Z)/U})
 export const project=(cam,g,p,dy=0)=>cam.project(X+p.x*U,(ground(g,p.x,p.z)+dy)*U,Z+p.z*U)
@@ -84,7 +88,7 @@ export function toWorld(m){
  const a=m.data
  for(let i=0;i<m.n;i+=7){
    a[i]=X+a[i]*U;a[i+1]=a[i+1]*U+.14;a[i+2]=Z+a[i+2]*U
-   a[i+3]/=255;a[i+4]/=255;a[i+5]/=255;a[i+6]=0
+   a[i+3]/=255;a[i+4]/=255;a[i+5]/=255;a[i+6]=-1-a[i+6]
  }
  return m.array.slice()
 }
@@ -100,28 +104,29 @@ function groundLight(g,vertices){
     light[q]=max(light[q],intensity*(1-smooth(.22,1,d)))
    }
  }
- stamp(-4,1,13.2,1,154)
- for(const b of g.buildings){
-  const r=radius[b.kind]||1
-  stamp(b.x,b.z,r*1.42,0,110)
-  stamp(b.x,b.z,r*1.8,1,100)
- }
+ footpaths(g,stamp)
  for(const t of g.trees)if(!t.cut){
   stamp(t.x+t.h*.29,t.z-t.h*.18,t.h*.52,0,213)
  }
- const pts=new Float32Array(6)
+ const pts=new Float32Array(6),heights=new Float32Array(3)
  for(let a=0;a<vertices.length;a+=21){
   for(let j=0;j<3;j++){
-   const h=a+j*7,x=(vertices[h]-X)/U,z=(vertices[h+2]-Z)/U
-   const y=max(0,vertices[h+1]/U-ground(g,x,z))
-   pts[j*2]=512+k*(x+y*.64);pts[j*2+1]=512+k*(z-y*.38)
+   const h=a+j*7,x=vertices[h],z=vertices[h+2]
+   const y=max(0,vertices[h+1]-ground(g,x,z)+.054)
+   heights[j]=vertices[h+1]*U+.14
+   pts[j*2]=512+k*(x+y*.92);pts[j*2+1]=512+k*(z-y*.55)
   }
-  const [x,z,b,c,d,e]=pts,dx=b-x,dz=c-z,ex=d-x,ez=e-z,det=dx*ez-ex*dz
+  const x=pts[0],z=pts[1],b=pts[2],c=pts[3],d=pts[4],e=pts[5]
+  const dx=b-x,dz=c-z,ex=d-x,ez=e-z,det=dx*ez-ex*dz
   if(abs(det)<.01)continue
   const x0=max(1,Math.ceil(min(x,b,d))),x1=min(1022,max(x,b,d)),z0=max(1,Math.ceil(min(z,c,e))),z1=min(1022,max(z,c,e))
   for(let j=z0;j<=z1;j++)for(let i=x0;i<=x1;i++){
    const u=((i-x)*ez-(j-z)*ex)/det,v=(dx*(j-z)-dz*(i-x))/det
-   if(u>=0&&v>=0&&u+v<=1)light[(j*n+i)*4]=250
+   if(u>=0&&v>=0&&u+v<=1){
+    const l=(j*n+i)*4,level=(heights[0]*(1-u-v)+heights[1]*u+heights[2]*v-164)*2.65
+    light[l]=250
+    light[l+2]=max(light[l+2],min(255,level))
+   }
   }
  }
  for(const stride of [4,4096]){
@@ -131,41 +136,82 @@ function groundLight(g,vertices){
  return light
 }
 export function structures(g){
- const m=new Mesh(14000)
+ const m=new Mesh(115000),groups=[]
+ let start=0
+ // Delimit each object once. Nearby roofs, branches and haystacks can
+ // then be cut away as complete objects, without clipping individual faces.
+ m.finish=(id=0,solid=true)=>{
+  if(m.n===start)return
+  const p=m.data
+  let l=Infinity,r=-Infinity,a=Infinity,b=-Infinity,u=Infinity,v=-Infinity
+  for(let i=start;i<m.n;i+=7){
+   l=min(l,p[i]);r=max(r,p[i]);a=min(a,p[i+1]);b=max(b,p[i+1]);u=min(u,p[i+2]);v=max(v,p[i+2])
+  }
+  groups.push({solid,id,start,end:m.n,x:X+(r+l)*U*.5,y:(a+b)*U*.5,z:Z+(u+v)*U*.5,
+   width:(r-l)*U*.5,height:(b-a)*U*.5,depth:(v-u)*U*.5,r:U*.5*hypot(r-l,b-a,v-u)})
+  start=m.n
+ }
  for(const b of g.buildings){
   if(b.hp===0){
    const rnd=rng(b.id)
    m.at(b.x,ground(g,b.x,b.z),b.z)
    for(let j=0;j<7;j++)m.lump(rnd()*1.8-.9,.2,rnd()-.5,.42,.3,.38,ash,rnd)
-  }else buildModel(m,g,b)
+  }else {buildModel(m,g,b);adorn(m,g,b)}
+  m.finish(b.id,b.kind!=='field')
  }
  const r=rng(141)
  for(const s of g.sites){
   m.at(s.x,ground(g,s.x,s.z),s.z)
   for(let j=0;j<12;j++)m.lump(r()*2.9-1.45,.24,r()*2.9-1.45,.3+r()*.84,.32+r()*.98,.71,tint(stone,.62+.45*r()),r)
  }
- return toWorld(m)
+ m.finish(0,false)
+ yards(m,g)
+ copses(m,g)
+ m.finish()
+ const shade=groundLight(g,m.array)
+ meadow(m,g,shade)
+ const mesh=toWorld(m);mesh.groups=groups;mesh.shade=shade
+ return mesh
 }
 const live=new Mesh(9200)
-export function actors(g,cam,battle){
+export function actors(g,cam,battle,hidden){
  const s=local(cam)
  const data=battle?.units?.length?{...g,folk:g.folk.concat(battle.units.filter(u=>u.hp>0).map(u=>({
    x:(field.x-X)/U+u.x,z:(field.z-Z)/U+u.z,id:u.id+50000,enemy:u.team===1,kind:'knight',walk:g.time*8,thrust:battle.approach<=0,angle:(u.team?0:Math.PI)+(battle.approach<=0?(u.team?-1:1)*u.x*.064:0),path:u.move?[1]:[],timer:0
  })))}:g
- activity(live,data,{...s,w:150,h:150,scale:1})
- return toWorld(live)
+ activity(live,data,{...s,w:150,h:150,scale:1,near:cam.d<89,hidden})
+ const effects=cam.d<385?bustle(live,g,cam,hidden):null
+ const result=toWorld(live)
+ result.effects=effects
+ return result
+}
+function screenRanges(mesh,c){
+ const hidden=new Set(),ranges=[]
+ if(c.d<230)for(const o of mesh.groups){
+  const x=o.x-c.ex,y=o.y-c.ey,z=o.z-c.ez,d=x*c.fx+z*c.fz-c.k*y
+  if(d<-o.r||abs(x*c.cx+z*c.cz)>c.rx*d+o.r*(1+c.rx)||abs(x*c.ux+z*c.uz+c.l*y)>c.ry*d+o.r*(1+c.ry))continue
+  if(o.solid&&c.d<49&&d<c.d*.78&&o.height>1.3){
+    let lo=0,hi=c.d*.89
+    for(const [a,b,r] of [[x,c.fx,o.width],[y,-c.k,o.height],[z,c.fz,o.depth]]){
+     if(abs(b)<1e-6){if(abs(a)>r)hi=-1;continue}
+     const t=a/b,span=r/abs(b)
+     lo=max(lo,t-span);hi=min(hi,t+span)
+    }
+    if(hi>lo){if(o.id)hidden.add(o.id);continue}
+  }
+  if(ranges.at(-1)===o.start)ranges[ranges.length-1]=o.end
+  else ranges.push(o.start,o.end)
+ }
+ else ranges.push(0,mesh.length)
+ mesh.ranges=ranges
+ return hidden
 }
 export function meshes(){
  let rev=-1,staticMesh,shade
  return (g,cam,battle)=>{
    if(!g||cam.d>3100||hypot(cam.x-X,cam.z-Z)>cam.d*1.62+370)return null
-   if(rev!==g.rev){staticMesh=structures(g);shade=groundLight(g,staticMesh);rev=g.rev}
-   return [staticMesh,cam.d<790?actors(g,cam,battle):null,shade]
+   if(rev!==g.rev){staticMesh=structures(g);shade=staticMesh.shade;rev=g.rev}
+   const hidden=screenRanges(staticMesh,cam)
+   return [staticMesh,cam.d<790?actors(g,cam,battle,hidden):null,shade]
  }
 }
-
-
-
-
-
-

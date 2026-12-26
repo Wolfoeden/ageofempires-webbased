@@ -1,3 +1,4 @@
+import {craftsman} from './handwerk.js'
 import {sin,cos,hypot,sqrt,abs,min,max,PI,atan2,floor,round,rng,clamp,smooth,ground,walkH,radius,plain,bridge,shore,distance,fortR,segment} from './world.js'
 import {Mesh,mix,rgb,tint,ash,stone,dark,oak,black,blue,iron,red,gilt,cream} from './mesh.js'
 import {sails,buildModel} from './town.js'
@@ -8,10 +9,10 @@ function banner(m,x,y,z,t,h,s=1){
  m.tube(x,y+h,z,.124*s,.25*s,0,6,gilt)
  const p=(j,d)=>m.p(x+s*j,y+h-.17+s*(.128*sin(4*j-t*3)+.04*j-d),z+s*.21*sin(4*j-3.7*t))
  for(let i=0;i<10;i++){
-  const a=i*.19,b=a+.197
+  const a=i*.19,b=(i+1)*.19
   const side=(u,w,c)=>m.face(p(a,u),p(b,u),p(b,w),p(a,w),c)
-  side(0,1.02,blue);side(.39,.55,gilt)
   if(i===3)side(0,1.02,gilt)
+  else {side(0,.39,blue);side(.39,.55,gilt);side(.55,1.02,blue)}
  }
 }
 function figure(m,g,u,t){
@@ -34,7 +35,7 @@ function figure(m,g,u,t){
  const floorY=walkH(g,u.x,u.z)
  m.at(u.x,floorY,u.z,angle)
  // Contact shadow, legs with a planted stance and a lifted trailing foot.
- m.tube(0,.026,0,.39,.009,.39,8,rgb(0x52432a))
+ if(!g.surface)m.tube(0,.026,0,.39,.009,.39,8,rgb(0x52432a))
  if(u.kind==='rider'){horse(m,u,t);m.at(u.x,floorY+1.01,u.z,angle)}
  if(u.kind==='monk')m.tube(0,.105,0,.49,.97,.266,9,cream)
  for(const k of [-1,1]){
@@ -115,7 +116,12 @@ function works(m,g,j){
   if(j.kind==='wall'&&i<j.parts.length*f){
     m.box(0,-1.7,0,p.w+.09,1.8+2.12*clamp(j.parts.length*f-i),1.04,stone)
   }else if(['house','tower','academy','workshop','forge','barracks','church','stable','range'].includes(j.kind)){
-    m.box(0,-1,0,3.8,1+f*2.9,3.8,ash)
+    for(const side of [-1,1]){
+      m.box(0,-.45,side*1.77,3.75,.61+f*.42,.23,ash)
+      m.box(side*1.77,-.45,0,.23,.61+f*.42,3.52,ash)
+      m.beam([1.94,.08,side*1.94],[-1.94,1.62+f*.88,side*1.94],.083,oak)
+      m.box(side*1.93,1.66,0,.13,.14,4,oak)
+    }
     for(const k of [-1,1])for(const s of [-1,1])m.box(k*1.93,-.2,s*1.94,.127,2+f*3,.127,oak)
     for(let i=0;i<1+f*3;i++)m.box(0,.82+i,1.97,4,.13,.14,oak)
   }else{
@@ -128,7 +134,7 @@ export function activity(m,g,cam){
  m.n=0;m.mat=0
  const t=g.time
  for(const b of g.buildings){
-  if(b.hp===0)continue
+  if(b.hp===0||cam.hidden?.has(b.id))continue
   if(b.kind==='mill'){m.at(b.x,ground(g,b.x,b.z),b.z,b.a);sails(m,t)}
   if(b.kind==='keep'){
     m.at(b.x,ground(g,b.x,b.z),b.z)
@@ -143,7 +149,9 @@ export function activity(m,g,cam){
  for(const j of g.jobs)works(m,g,j)
  effects(m,g,t)
  for(const u of g.folk.concat(g.raid?.foes||[]))if(u.hp!==0&&distance(u,cam)<(cam.w+cam.h)/cam.scale+5){
-   const begin=m.n;figure(m,g,u,t)
+   const begin=m.n
+   if(g.surface&&u.kind==='worker')craftsman(m,g,u,t,cam.near)
+   else figure(m,g,u,t)
    if(t-u.healed<.5){
     m.at(u.x,ground(g,u.x,u.z)+2.57,u.z)
     m.box(0,.24,0,.73,.16,.13,rgb(0x79f6a4));m.box(0,0,0,.16,.69,.14,rgb(0x79f6a4))
@@ -228,6 +236,3 @@ function effects(m,g,t){
   }
  }
 }
-
-
-

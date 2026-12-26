@@ -5,6 +5,7 @@ import {home,field,meshes} from './realm.js'
 import {kingdom} from './game.js'
 const free=new URLSearchParams(location.search).get('frei')==='1'
 let play
+const closest=free?24:12.5
 const objects=meshes()
 let view=$('view'),game,draw,worker,ctx,busy=false,pending,renderMode='WebGL 2',framePending=false
 let pose={...places.bend},goal={...pose},name='bend',zoomLock=null
@@ -56,6 +57,7 @@ function display({data}){
  reveal()
  if(pending){const p=pending;pending=null;post(p)}
  else if(still&&now()-last>29)tick()
+ else if(play&&!quiet&&pose.d<195)schedule()
 }
 let local=null
 function post(data){
@@ -67,7 +69,7 @@ function post(data){
 async function start(){
  const [g,images]=await Promise.all([landscape(undefined,progress),textures()])
  game=g
- const gl=view.getContext('webgl2',{alpha:false,antialias:false,powerPreference:'high-performance'})
+ const gl=view.getContext('webgl2',{alpha:false,antialias:devicePixelRatio<1.6,powerPreference:'high-performance'})
  if(gl){
   try{
    const {gpu}=await import('./gpu.js')
@@ -98,8 +100,9 @@ async function start(){
  progress()
  $('mode').textContent=renderMode+' · 9,216 × 6,144 km · Freie Erkundung'
  if(!free){
-   places.home=home;places.field=field;name='home'
-   pose={...home};goal={...home}
+   places.home=width()<height()?{...home,d:116,p:.635}:home
+   places.field=field;name='home'
+   pose={...places.home};goal={...pose}
    play=await kingdom(g,jump,touch)
    $('mode').textContent=renderMode+' · 9,216 × 6,144 km · Falkenfurt'
    setInterval(()=>{if(now()-last>85)tick()},96)
@@ -110,7 +113,7 @@ async function start(){
 function present(t,moving){
  const w=width(),h=height()
  const limit=draw?(moving?1550000*(quality<.72?.64:1):2530000):(moving?178000:1630000)
- const scale=min(draw?1.8:1.35,Math.sqrt(limit/(w*h)),max(1,devicePixelRatio))
+ const scale=min(draw?(moving&&quality<.53?1.33:1.8):1.35,Math.sqrt(limit/(w*h)),max(1,devicePixelRatio))
  const a=round(w*scale),b=round(h*scale)
  if(draw){
   resize(a,b)
@@ -120,13 +123,14 @@ function present(t,moving){
   const {surface,blocked,...state}=play?.g||{}
   post({pose:{...pose},fast:moving,w:a,h:b,state:play?state:null,battle:play?.battle})
  }
+ $('viewer').classList.toggle('closeup',!!play&&pose.d<65)
  play?.overlay(here())
- if(t-lastHud>76||!moving||dirty){hud(here(),name);lastHud=t}
+ if(t-lastHud>110||dirty){hud(here(),name);lastHud=t}
  lastPaint=t
 }
 function bounded(p){
- p.x=clamp(p.x,0,W);p.z=clamp(p.z,0,H);p.d=clamp(p.d,24,fit())
- p.p=clamp(p.p,max(.135,smooth(3300,fit(),p.d)*1.48),PI*.5)
+ p.x=clamp(p.x,0,W);p.z=clamp(p.z,0,H);p.d=clamp(p.d,closest,fit())
+ p.p=clamp(p.p,max(.135+.21*(1-smooth(closest,29,p.d)),smooth(3300,fit(),p.d)*1.48),PI*.5)
 }
 function schedule(){
  if(!framePending){framePending=true;requestAnimationFrame(()=>{framePending=false;tick()})}
@@ -185,12 +189,12 @@ function tick(){
  const moved=['x','z','d','p','a'].some(a=>old[a]!==pose[a])
  if(moved||keys.size)still=t+120
  const anim=t<still
- if(dirty||moved||(anim&&keys.size)||(!anim&&still)||draw&&!quiet&&t-lastPaint>47||play&&pose.d<790&&t-lastPaint>(draw?48:93)){
+ if(dirty||moved||(anim&&keys.size)||(!anim&&still)||draw&&!quiet&&t-lastPaint>(play&&pose.d<125?26:47)||play&&pose.d<790&&t-lastPaint>(draw?41:pose.d<195?39:83)){
   present(t,anim)
   if(!anim)still=0
   dirty=false
  }
- if(anim||keys.size||moved||draw&&!quiet)schedule()
+ if(anim||keys.size||moved||!quiet&&(draw||play&&pose.d<195&&!busy))schedule()
 }
 function jump(k){
  const spot=places[k]
@@ -202,7 +206,7 @@ function jump(k){
 function zoom(v,x=width()/2,y=height()/2){
  const point=here().cast(x,y)
  zoomLock=point&&v<1?{target:point,x,y}:null
- goal.d=clamp(goal.d*v,24,fit());name='';touch()
+ goal.d=clamp(goal.d*v,closest,fit());name='';touch()
 }
 function track(){
  const [f,s]=contacts.values()
@@ -224,8 +228,13 @@ function drag(e){
    track()
    goal.d*=max(1,prev.d)/max(1,gesture.d)
    goal.a-=shortest(gesture.a-prev.a)
-   goal.p+=(gesture.y-prev.y)*.005
-   adjust((prev.x-gesture.x)*ratio,0)
+   goal.p+=(gesture.y-prev.y)*.0042
+   if(!prev.anchor)prev.anchor=here().cast(prev.x,prev.y)
+   gesture.anchor=prev.anchor
+   if(gesture.anchor){
+    zoomLock={target:gesture.anchor,x:gesture.x,y:prev.originY??prev.y}
+    gesture.originY=zoomLock.y
+   }else adjust((prev.x-gesture.x)*ratio,0)
  }else if(prev.turn){
    goal.a+=dx*.006;goal.p+=dz*.005
    gesture.x=e.clientX;gesture.y=e.clientY
@@ -322,10 +331,3 @@ function bind(){
  document.addEventListener('visibilitychange',()=>{if(!document.hidden){last=0;touch()}else play?.pause()})
 }
 start().catch(fail)
-
-
-
-
-
-
-

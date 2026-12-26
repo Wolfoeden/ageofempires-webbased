@@ -94,7 +94,7 @@ export function restore({y,wet,trees,boxes}){
 
 export function camera(g,pose,w,h){
  const {x,z,d,p,a}=pose,s=sin(a),c=cos(a),u=sin(p),v=cos(p)
- const top=g.height(x,z)
+ const top=g.height(x,z)+(1-smooth(12.5,26,d))*1.78
  const ex=x-d*s*v,ez=z+d*c*v
  // A steep mountain between the orbit and its target lifts the eye, never the land.
  let lift=0
@@ -211,6 +211,3 @@ export function grove(g,cam,reach,each){
    }
   }
 }
-
-
-

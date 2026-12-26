@@ -43,8 +43,18 @@ export async function friends(changed,note){
    for(const u of units){
     const from=old.find(o=>o.id===u.id)
     if(from&&Math.hypot(u.x-from.x,u.z-from.z)<10){
-     move.push([u,from.x,from.z,u.x,u.z,Math.min(850,Math.max(120,now-last))])
-     u.x=from.x;u.z=from.z
+     // Blend the pose on the same timeline as the feet. Stop an old swing
+     // at delivery instead of winding the tool backwards through the load.
+     const swing=from.job===u.job&&from.timer<=0&&u.timer<0&&!u.path.length&&!u.load
+     const turn=(u.angle||0)-(from.angle||0)
+     const duration=Math.min(1100,Math.max(120,now-last))
+     move.push({u,x:from.x,z:from.z,dx:u.x-from.x,dz:u.z-from.z,
+       stride:from.walk||0,travel:(u.walk||0)-(from.walk||0),
+       facing:from.angle||0,turn:Math.atan2(Math.sin(turn),Math.cos(turn)),
+       work:swing?from.timer:u.timer,elapsed:swing?u.timer-from.timer:0,
+       duration,approach:swing?Math.max(0,Math.min(.94,1+1000*(u.timer-from.timer)/duration)):0})
+     u.x=from.x;u.z=from.z;u.walk=from.walk;u.angle=from.angle
+     if(swing)u.timer=from.timer
     }
    }
    Object.assign(first.game,next.game)
@@ -68,11 +78,15 @@ export async function friends(changed,note){
   animate(t){
    first.game.time+=Math.min(.08,Math.max(0,(t-(this.prev||t))*.001))
    this.prev=t
-   for(const [u,x,z,a,b,d] of move){
-    const f=Math.max(0,Math.min(1,(t-last)/d));u.x=x+(a-x)*f;u.z=z+(b-z)*f
+   for(const {u,x,z,dx,dz,stride,travel,facing,turn,work,elapsed,duration,approach} of move){
+    const f=Math.max(0,Math.min(1,(t-last)/duration))
+    const arrival=approach>0&&travel>.2
+    const walk=arrival?Math.min(1,f/approach):f
+    u.x=x+dx*walk;u.z=z+dz*walk
+    u.walk=stride+travel*walk;u.angle=facing+turn*Math.min(1,f*3)
+    u.approaching=arrival&&walk<1
+    if(elapsed)u.timer=work+elapsed*(arrival?Math.max(0,(f-approach)/(1-approach)):f)
    }
   }
  }
 }
-
-

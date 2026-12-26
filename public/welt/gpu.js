@@ -57,10 +57,22 @@ void main(){
    float textureShade=cliff*(mountains*.51+co*.21+shade*.21-.1);
    c*=1.+(1.-smoothstep(550.,2200.,depth))*(detail+.115*(shade-.5)) + textureShade*(1.-smoothstep(2700.,4200.,depth));
    vec2 localUV=(p-vec2(4892.,3392.))*(7./(2.6*1024.))+.5;
-   vec2 groundLight=texture(shadowMap,localUV).rg;
-   float dust=clamp(groundLight.g*(1.+co*.83+micro.r*.44),0.,1.);
-   c=mix(c,vec3(.69,.572,.387)*(1.+detail*.8+co*.32),dust);
-   c*=vec3(1.)-groundLight.r*vec3(.46,.395,.29);
+   vec4 groundLight=texture(shadowMap,localUV);
+   if(depth<750. && textureSize(shadowMap,0).x>1 && max(abs(localUV.x-.5),abs(localUV.y-.5))<.5){
+     // Scatter woodland colours in drifts and break up the edges of worn earth.
+     float fade=(1.-smoothstep(.31,.5,length(localUV-.5)))*(.79+.21*sin(p.y*.067));
+     float drift=texture(tex,p*.009).r-.5;
+     float spots=co*.78+micro.g*.34+drift*.95;
+     vec3 grass=mix(vec3(.25,.36,.19),vec3(.712,.659,.323),smoothstep(-.28,.32,spots));
+     c=mix(c,grass*(.91+detail*1.35+.24*co),fade*.71);
+     float dust=smoothstep(.04,.93,groundLight.g+(co*.8+micro.r*.72+.51*grit.b)*min(groundLight.g*3.,1.));
+     vec3 loam=mix(vec3(.48,.336,.226),vec3(.805,.689,.47),clamp(.65+micro.g+co*1.7,0.,1.));
+     float fleck=texture(tex,p*1.94).g-.50;
+     loam*=1.+.42*grit.g+.4*fleck+.21*micro.b;
+     c=mix(c,loam,dust*.95);
+     c*=1.-groundLight.a*.22;
+   }
+   c*=vec3(1.)-groundLight.r*vec3(.518,.448,.308);
    if(river>.0||meadow.b>meadow.r+.068){
      float wet=max(smoothstep(.29,.7,river),smoothstep(.06,.17,meadow.b-meadow.r)*smoothstep(.018,.1,meadow.g-meadow.r));
      vec2 q=vec2(p.x*.62-p.y*.52,p.y*1.41+p.x*.72);
@@ -137,20 +149,109 @@ void main(){
 const natureV=vertex+`
 layout(location=0) in vec3 point;
 layout(location=1) in vec4 paint;
-out vec3 tint;
-out float depth;
+out vec3 tint;out vec3 localPos;
+out float depth;flat out int surface;
 void main(){
  vec3 v=point;
- v.x+=paint.w*sin(time*2.7+v.x*.64+v.z*.47);
+ surface=int(max(0.,-paint.w));
+ localPos=point-vec3(4892.,193.,3392.);
+ float breeze=max(0.,paint.w);
+ if(surface==8||surface==11)breeze=.069;
+ if(surface==9)breeze=.115*clamp((point.y-193.4)*.69,0.,1.);
+ if(breeze>0.)v.x+=breeze*(sin(time*2.7+v.x*.64+v.z*.47)+.4*sin(time*1.3+v.z*.88));
+ if(surface==10)v.z+=.142*(1.-smoothstep(1.,5.4,v.y-193.))*sin(time*2.08+v.x*1.04);
  gl_Position=screen(v);
  tint=paint.xyz;
  depth=gl_Position.w;
 }`
 const natureF=hdr+air+`
-in vec3 tint;in float depth;out vec4 color;
-void main(){color=vec4(mist(tint,vec3(0.),depth),1.);}
+in vec3 tint;in vec3 localPos;in float depth;flat in int surface;out vec4 color;
+float cell(vec2 q){
+ vec3 p=fract(q.xyx*vec3(.1031,.11369,.13787));
+ p+=dot(p,p.yzx+19.19);
+ return fract((p.x+p.y)*p.z);
+}
+void main(){
+ vec3 c=tint;
+ vec3 p=localPos;
+ vec2 uv=p.xz*(7./(2.6*1024.))+.5;
+ if(surface==0){
+   vec4 sun=texture(shadowMap,uv);
+   if(sun.g>.61||sun.a>.4)discard;
+   c*=1.-sun.r*vec3(.49,.41,.29);
+ }else if(depth<680.){
+   vec3 norm=normalize(cross(dFdx(p),dFdy(p)));
+   vec3 n=abs(norm);
+   vec2 wall=vec2(dot(p.xz,normalize(vec2(-norm.z,norm.x)+.0001)),p.y);
+   vec2 st=n.y>.88?p.xz:wall;
+   float relief=texture(tex,st*.098).g-.5;
+   float grain=texture(tex,st*.39).r-.5;
+   float close=1.-smoothstep(148.,445.,depth);
+   if(surface==2||surface==3||surface==6){
+     // Preserve the vertical courses on the towers. The derivatives soften
+     // joints into the roof tone once a tile projects below a pixel.
+     bool slate=surface==6;
+     bool masonry=surface==2;
+     vec2 q=st*(masonry?vec2(.73,1.43):slate?vec2(1.71,2.85):vec2(1.58,2.18));
+     q+=vec2(.04,.05)*grain;
+     float fine=1.-smoothstep(.17,.95,max(fwidth(q.x),fwidth(q.y)));
+     q.x+=mod(floor(q.y),2.)*.5;
+     vec2 f=fract(q);
+     float tile=cell(floor(q))-.5;
+     float seam=smoothstep(.44,.5,abs(f.x-.5));
+     float lip=smoothstep(.33,.51,abs(f.y-.5));
+     float spec=(1.-smoothstep(.04,.16,abs(f.y-.19)));
+     c*=1.+close*(relief*.42+grain*.32+fine*(tile*.26-.18*seam-lip*.29+.113*spec));
+     if(!masonry)c*=vec3(1.04,.98,.955);
+   }else if(surface==4){
+     c*=1.+close*(.46*grain+.54*relief);
+   }else if(surface==5){
+     c*=1.+close*(.59*(texture(tex,st*vec2(.075,.95)).r-.5)+.39*relief);
+   }else if(surface==8||surface==11){
+     vec2 leafUV=n.y>max(n.x,n.z)?p.xz:n.z>n.x?p.xy:p.zy;
+     float leaves=texture(tex,leafUV*.204).g-.5;
+     vec2 twigs=texture(tex,leafUV*.681).gb-.5;
+     if(surface==11 && twigs.x+twigs.y<-.062)discard;
+     c*=vec3(.764,.833,.855)*(.924+.95*leaves+1.04*twigs.x+.61*twigs.y+.31*grain);
+     c+=vec3(.047,.031,.009)*smoothstep(.07,.235,twigs.y+leaves);
+     c=min(c,vec3(.817,.867,.61));
+   }else if(surface!=9){
+     c*=1.+close*(.18*relief+.19*grain);
+   }
+   vec4 shade=texture(shadowMap,uv+vec2(.92,-.55)*p.y*(7./(2.6*1024.)));
+   float above=shade.b*(255./2.65)-29.-p.y;
+   float shadow=smoothstep(.73,1.81,above);
+   if(surface==8||surface==11)shadow*=.68;
+   if(surface==9)shadow=0.;
+   c*=1.-shadow*vec3(.40,.316,.213)*close;
+   c*=mix(vec3(1.,.992,.989),vec3(1.06,1.027,.968),smoothstep(.38,.93,c.r));
+ }
+ color=vec4(mist(c,vec3(0.),depth),1.);
+}
 `
-export const programs=[[rockV,rockF],[skyV,skyF],[leafV,leafF],[natureV,natureF]]
+const airV=vertex+`
+layout(location=0) in vec3 point;
+layout(location=1) in vec4 data;
+out vec4 particle;
+void main(){
+ gl_Position=screen(point);
+ particle=data;
+}`
+const airF=hdr+`
+in vec4 particle;out vec4 color;
+void main(){
+ vec2 uv=particle.xy;
+ if(particle.w>.5){
+   float mass=texture(tex,uv*.27+time*vec2(.013,-.089)).g;
+   float f=smoothstep(.045,.97,1.-length(uv)+.99*(mass-.5));
+   color=vec4(.907,.859,.782,particle.z*f);
+ }else{
+   uv.y*=1.83;
+   float a=1.-smoothstep(.18,1.,dot(uv,uv));
+   color=vec4(.137,.108,.073,particle.z*a);
+ }
+}`
+export const programs=[[rockV,rockF],[skyV,skyF],[leafV,leafF],[natureV,natureF],[airV,airF]]
 function pipeline(gl,src){
  const p=gl.createProgram()
  src.forEach((s,i)=>{
@@ -173,7 +274,7 @@ function pipeline(gl,src){
  }
 }
 export function gpu(gl,g,assets){
- const [land,sky,canopy,detail]=programs.map(s=>pipeline(gl,s))
+ const [land,sky,canopy,detail,particles]=programs.map(s=>pipeline(gl,s))
  const ext=gl.getExtension('EXT_texture_filter_anisotropic')
  ;['erde','krone','laube','fels'].forEach((key,i)=>{
    gl.activeTexture(gl.TEXTURE0+i)
@@ -209,7 +310,7 @@ export function gpu(gl,g,assets){
  function update(c){
    count=0;length=0
    if(c.d<4200)grove(g,c,2840,(x,y,z,h,p,b,i,d)=>{
-     if(d<4)return
+     if(d<4||c.d<42&&d<c.d*.79&&abs((x-c.ex)*c.cx+(z-c.ez)*c.cz)<h*.34)return
      if(count+8>crown.length)return
      const f=clamp(b/(p?201:252),.45,1.03),warm=rand(i+143)
      crown[count++]=x;crown[count++]=y;crown[count++]=z;crown[count++]=h*(1+.14*smooth(1260,2480,d))
@@ -221,7 +322,7 @@ export function gpu(gl,g,assets){
    bind(solid);gl.bufferData(gl.ARRAY_BUFFER,scene.subarray(0,length),gl.DYNAMIC_DRAW)
  }
  let terrainVersion=0,patches=[]
- const town=gl.createBuffer(),folk=gl.createBuffer();let oldTown=null
+ const trails=gl.createBuffer(),town=gl.createBuffer(),folk=gl.createBuffer();let oldTown=null
  return function draw(c,time,lean,objects){
    if(objects?.[2]&&lastShade!==objects[2])lightMap(objects[2])
    if(terrainVersion!==(g.applied||0)){
@@ -261,8 +362,19 @@ export function gpu(gl,g,assets){
        if(i||data!==oldTown)gl.bufferData(gl.ARRAY_BUFFER,data,i?gl.DYNAMIC_DRAW:gl.STATIC_DRAW)
        if(!i)oldTown=data
        attr(0,3,7,0);attr(1,4,7,3)
-       gl.drawArrays(gl.TRIANGLES,0,data.length/7)
+       const spans=data.ranges
+       if(spans)for(let k=0;k<spans.length;k+=2)gl.drawArrays(gl.TRIANGLES,spans[k]/7,(spans[k+1]-spans[k])/7)
+       else gl.drawArrays(gl.TRIANGLES,0,data.length/7)
      }
+   }
+   const effects=objects?.[1]?.effects
+   if(effects?.length){
+     gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA)
+     gl.depthMask(false)
+     particles(c,time);bind(trails);gl.bufferData(gl.ARRAY_BUFFER,effects,gl.DYNAMIC_DRAW)
+     attr(0,3,7,0);attr(1,4,7,3)
+     gl.drawArrays(gl.TRIANGLES,0,effects.length/7)
+     gl.depthMask(true);gl.disable(gl.BLEND)
    }
    if(count){
      gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA)
@@ -318,9 +430,3 @@ function undergrowth(arr,g,c,base){
  }
  return i
 }
-
-
-
-
-
-

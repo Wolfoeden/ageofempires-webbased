@@ -35,7 +35,7 @@ export async function kingdom(map,jump,touch){
   const data=JSON.parse(localStorage.getItem(key))
   if(data?.version===1&&Array.isArray(data.folk))g=attach(data,map)
  }catch{}
- if(!g){g=found(map);note('Deine Bauern ernten bereits. Wähle Bauen und lege ein drittes Feld an.',7500)}
+ if(!g)g=found(map)
  clean(g)
  places.front={x:X-10*U,z:Z-27*U,d:193,p:.9,a:0}
  let lastEvent=g.event?.n||0
@@ -363,12 +363,3 @@ export async function kingdom(map,jump,touch){
  }
  return {g,advance,overlay,pause,click,hover,close,get battle(){return war.battle}}
 }
-
-
-
-
-
-
-
-
-
