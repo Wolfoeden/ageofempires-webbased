@@ -48,9 +48,10 @@ export function boxGesture(frame,delay=330){
    show(e.clientX,e.clientY)
    return true
   },
-  finish(e){
+  finish(e,oriented=false){
    if(!start||start.id!==e.pointerId)return null
    const b=rectangle(start.x,start.y,e.clientX,e.clientY)
+   if(oriented)Object.assign(b,{ax:start.x,ay:start.y,bx:e.clientX,by:e.clientY})
    const result=active||(!start.touch&&Math.hypot(b.w,b.h)>=5)?b:null
    cancel()
    return result

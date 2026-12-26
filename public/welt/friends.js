@@ -1,3 +1,4 @@
+import {encodeOrder,unpackView} from './packets.js'
 // The link grants shared control of one new realm. Personal saves and
 // ladder credentials never cross into the room.
 const keyName='ff:friends:key'
@@ -10,9 +11,10 @@ export const room=new URLSearchParams(location.hash.slice(1)).get('bund')
 export const roomURL=id=>location.origin+'/welt?team=1#bund='+id
 export const recent=()=>{try{return localStorage.getItem('ff:last:bund')}catch{return null}}
 async function post(id,data){
- const r=await fetch('/api/match',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({act:'guild',key:getKey(),room:id,...data}),signal:AbortSignal.timeout(9000)})
+ const r=await fetch('/api/match',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({act:'guild',key:getKey(),room:id,compact:true,...data}),signal:AbortSignal.timeout(9000)})
  const answer=await r.json()
  if(!r.ok||!answer.game)throw Error(answer.error||'Gemeinsames Spiel nicht erreichbar.')
+ unpackView(answer.game)
  return answer
 }
 export async function makeRoom(contest=false){
@@ -27,6 +29,8 @@ export async function friends(changed,note){
  const first=await post(room,{})
  localStorage.setItem('ff:last:bund',room)
  let timer,busy=false,online=first.online,last=performance.now(),move=[],broken=false
+ let cadence=first.game.contest?385:780
+ let serverTime=first.game.time
  const backlog=[]
  async function read(){
   if(busy||document.hidden&&!backlog.length)return
@@ -40,6 +44,12 @@ export async function friends(changed,note){
    const units=[...next.game.folk,...(next.game.raid?.foes||[]),...(next.game.rival?.folk||[]),...(next.game.boats||[]),...(next.game.rival?.boats||[])]
    move=[]
    const now=performance.now()
+   // Smooth network jitter with one clock per snapshot. Command bursts
+   // may contain no new simulation time, so don't reset cadence on them.
+   const delta=(next.game.time-serverTime)*1000
+   serverTime=next.game.time
+   if(!head&&delta>100&&delta<1600)cadence=.78*cadence+.22*delta
+   const duration=Math.min(1250,Math.max(95,cadence*1.04))
    for(const u of units){
     const from=old.get(u.id)
     // A hit can arrive near the end of the network update. Start each
@@ -52,7 +62,7 @@ export async function friends(changed,note){
      // at delivery instead of winding the tool backwards through the load.
      const swing=from.job===u.job&&from.timer<=0&&u.timer<0&&!u.path?.length&&!u.load
      const turn=(u.angle||0)-(from.angle||0)
-     const duration=Math.min(1100,Math.max(120,now-last))
+     if(!swing&&u.x===from.x&&u.z===from.z&&!turn&&u.walk===from.walk)continue
      move.push({u,x:from.x,z:from.z,dx:u.x-from.x,dz:u.z-from.z,
        stride:from.walk||0,travel:(u.walk||0)-(from.walk||0),
        facing:from.angle||0,turn:Math.atan2(Math.sin(turn),Math.cos(turn)),
@@ -79,12 +89,13 @@ export async function friends(changed,note){
  timer=setTimeout(read,600)
  return {
   g:first.game,get online(){return online},
-  send(cmd,msg){backlog.push({cmd,msg,token:crypto.randomUUID()});read()},
+  send(cmd,msg){backlog.push({cmd:encodeOrder(cmd),msg,token:crypto.randomUUID()});read()},
   animate(t){
    first.game.time+=Math.min(.08,Math.max(0,(t-(this.prev||t))*.001))
    this.prev=t
-   for(const {u,x,z,dx,dz,stride,travel,facing,turn,work,elapsed,duration,approach} of move){
-    const f=Math.max(0,Math.min(1,(t-last)/duration))
+   if(!move.length)return
+   const f=Math.max(0,Math.min(1,(t-last)/move[0].duration))
+   for(const {u,x,z,dx,dz,stride,travel,facing,turn,work,elapsed,approach} of move){
     const arrival=approach>0&&travel>.2
     const walk=arrival?Math.min(1,f/approach):f
     u.x=x+dx*walk;u.z=z+dz*walk
@@ -92,6 +103,7 @@ export async function friends(changed,note){
     u.approaching=arrival&&walk<1
     if(elapsed)u.timer=work+elapsed*(arrival?Math.max(0,(f-approach)/(1-approach)):f)
    }
+   if(f===1)move=[]
   }
  }
 }

@@ -114,12 +114,15 @@ async function start(){
 
 function present(t,moving){
  const w=width(),h=height()
+ const crowd=(play?.g.folk.length||0)+(play?.g.rival?.folk.length||0)>300
+ if(crowd)moving=true
  const limit=draw?(moving?1550000*(quality<.72?.64:1):2530000):(moving?178000:1630000)
  const scale=min(draw?(moving&&quality<.53?1.33:1.8):1.35,Math.sqrt(limit/(w*h)),max(1,devicePixelRatio))
  const a=round(w*scale),b=round(h*scale)
  if(draw){
   resize(a,b)
   const c=camera(game,pose,a,b)
+  c.instanced=true
   draw(c,quiet?0:t*.001,moving&&quality<.72,objects(play?.g,c,play?.battle));reveal()
  }else{
   const {surface,blocked,wet,water,...state}=play?.g||{}
@@ -127,7 +130,7 @@ function present(t,moving){
  }
  $('viewer').classList.toggle('closeup',!!play&&pose.d<65)
  play?.overlay(here())
- if(t-lastHud>110||dirty){hud(here(),name,play?.g);lastHud=t}
+ if(t-lastHud>110||!lastHud){hud(here(),name,play?.g);lastHud=t}
  lastPaint=t
 }
 function bounded(p){
@@ -191,7 +194,7 @@ function tick(){
  const moved=['x','z','d','p','a'].some(a=>old[a]!==pose[a])
  if(moved||keys.size)still=t+120
  const anim=t<still
- if(dirty||moved||(anim&&keys.size)||(!anim&&still)||draw&&!quiet&&t-lastPaint>(play&&pose.d<125?26:47)||play&&pose.d<790&&t-lastPaint>(draw?41:pose.d<195?39:83)){
+ if(dirty||moved||(anim&&keys.size)||(!anim&&still)||draw&&!quiet&&t-lastPaint>(play&&pose.d<800?14:44)||play&&pose.d<790&&t-lastPaint>(draw?41:pose.d<195?39:83)){
   present(t,anim)
   if(!anim)still=0
   dirty=false
@@ -329,7 +332,7 @@ function bind(){
    const a=contacts.get(e.pointerId)
    if(!a)return
    const x=e.clientX,y=e.clientY
-   const b=box.finish(e),finger=e.pointerType!=='mouse'
+   const b=box.finish(e,true),finger=e.pointerType!=='mouse'
    if(b){
      if(menu())play?.selectBox(current(),b,e.shiftKey)
      wasTap=0;touch()

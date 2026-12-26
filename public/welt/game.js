@@ -1,3 +1,7 @@
+import {industry,sources,resourcePoints,supplyRange} from './industry.js'
+import {treesIn,landscapeTool,areaPlan,corners} from './landwork.js'
+import {workforce} from './labor.js'
+import {family,channel,facilities,laborPanel,assignments,recruitment} from './panels.js'
 import {inView,mergeSelection,bearing,roster} from './selection.js'
 import {bridgeHit,bridgeOutline} from './bruecken.js'
 import {shipName,navalPanel,navalMap,shipAction,passengers} from './fleet.js'
@@ -72,11 +76,16 @@ export async function kingdom(map,jump,touch,camera,atHome){
  let lastEvent=g.event?.n||0
  function save(){
   if(shared)return
+  if(g.folk.length>300&&!document.hidden&&!save.immediate){
+   if(save.pending)return
+   save.pending=setTimeout(()=>{save.pending=null;save.immediate=true;save();save.immediate=false},650)
+   return
+  }
   try{localStorage.setItem(key,JSON.stringify(g))}
   catch{if(!saveWarning){saveWarning=true;note('Speichern im Browser nicht möglich. Dein Fortschritt gilt nur für diese Sitzung.',7000)}}
  }
  const clock=createClock(g,evolve)
- const pause=()=>{clock(0,false);save()}
+ const pause=()=>{clock(0,false);save.immediate=true;save();save.immediate=false}
  addEventListener('pagehide',pause)
  setInterval(()=>{if(!document.hidden)save()},6000)
  $('realm').hidden=false;$('spots').hidden=true
@@ -90,6 +99,8 @@ export async function kingdom(map,jump,touch,camera,atHome){
   const saved=JSON.parse(localStorage.getItem(stored))
   groups.forEach((v,i)=>{if(Array.isArray(saved?.[i]))groups[i]=saved[i].filter(Number.isInteger)})
  }catch{}
+ let area=false
+ let duty='idle',schoolKind='',schools=new Set(),via=null
  let panel='',kind='',ids=[],formation='line',anchor=null,pointer=null,chosen=null,focus=null,rev=g.rev,lastUI=-1000
  if(shared&&sessionStorage.getItem('ff:newRoom')===room){panel='friends';sessionStorage.removeItem('ff:newRoom')}
  const war=campaign({jump,note,btn,row,changed(active){
@@ -97,14 +108,25 @@ export async function kingdom(map,jump,touch,camera,atHome){
   update();touch()
  }})
  function reset(){
+  area=false;duty='idle';schoolKind='';schools.clear();via=null
   panel='';kind='';anchor=null;pointer=null;chosen=null;ids=[];focus=null;mode='';bend=null;drawer='';world=false;previous=null
  }
  function close(){
-  if(panel==='squad'&&(drawer||mode)){drawer=mode='';update();touch();return}
+  if(panel==='squad'&&(drawer||mode)){via=null;drawer=mode='';update();touch();return}
   if(war.fighting){jump('field');return}
   reset();war.hide();update()
  }
- const workers=()=>g.folk.filter(o=>o.kind==='worker'&&!o.task&&o.hp!==0)
+ function openSchools(k,selection){
+  reset();schoolKind=family(k)
+  const sites=facilities(g,k)
+  if(!sites.length){note('Baue zuerst ein Dorfzentrum.');return}
+  schools=new Set(selection||sites.map(b=>b.id))
+  panel='network'
+ }
+ function setFlags(p){
+  if(send({op:'flags',ids:[...schools],p},'Gemeinsamer Sammelpunkt gesetzt.'))mode=''
+  update()
+ }
  const heightOf=o=>['knight','rider'].includes(o.kind)?1.65:1
  const screen=(c,u)=>project(c,g,u,heightOf(u))
  const visible=(c,box)=>inView(c,g.folk,screen,box)
@@ -118,7 +140,14 @@ export async function kingdom(map,jump,touch,camera,atHome){
    update();touch()
  }
  function selectBox(c,box,add){
-  if(war.fighting||kind)return
+  if(war.fighting)return
+  if(kind&&area){
+   const a=target(c,box.ax??box.x,box.ay??box.y)
+   const b=target(c,box.bx??box.x+box.w,box.by??box.y+box.h)
+   if(a&&b){anchor=a;chosen=pointer=b;update();touch()}
+   return
+  }
+  if(kind)return
   if(box.w+box.h<9){box.x-=17;box.y-=17;box.w=34;box.h=34}
   use(visible(c,box),add)
  }
@@ -146,24 +175,35 @@ export async function kingdom(map,jump,touch,camera,atHome){
   return false
  }
  function setAttack(){
-  mode=mode==='assault'?'':'assault';drawer=''
+  via=null;mode=mode==='assault'?'':'assault';drawer=''
   if(mode)note('Angriffsmarsch · Auf dem Weg werden Gegner angegriffen.',2200)
   else hint.hidden=true
   update()
  }
  function halt(){
+  via=null
   if(send({op:'stop',ids})){mode=drawer='';signal=null;hint.hidden=true}
   update()
  }
  const orderMap=p=>{
-   if(panel==='squad'&&ids.length)dispatch(local(p))
+   if(panel==='network')setFlags(local(p))
+   else if(panel==='squad'&&ids.length)dispatch(local(p))
    else if(rallyHost())send({op:'rally',id:focus.id,p:local(p)},'Sammelpunkt gesetzt.')
  }
  function dispatch(p,enemy,site){
+   if(mode==='via'){
+    if(!p||!inside(p))return
+    via={x:p.x,z:p.z};mode='assault'
+    note('Anmarsch markiert · Jetzt das Angriffsziel wählen.')
+    update();touch();return
+   }
+   if(via&&enemy){p={x:enemy.x,z:enemy.z};enemy=null}
    const attack=!!enemy||mode==='assault'
    const cmd=enemy?{op:'attack',ids,id:enemy.id}:site&&site.id==null?{op:'timber',ids,p:site}:
     {op:attack?'assault':'move',ids,p,k:formation,id:site?.id}
+   if(via&&attack)cmd.via=via
    if(send(cmd)){
+    via=null
     signal={point:enemy||p,attack,at:performance.now()}
     drawer=mode='';hint.hidden=true
    }
@@ -178,7 +218,21 @@ export async function kingdom(map,jump,touch,camera,atHome){
    const pt={x:a,z:b}
    return kind==='harbor'?snapHarbor(g,pt):pt
  }
- const order=()=>chosen?plan(g,kind,anchor||chosen,chosen,bend):null
+ let preview
+ function order(){
+  if(!chosen)return null
+  if(!area)return plan(g,kind,anchor||chosen,chosen,bend)
+  if(!preview||preview.rev!==g.rev||preview.a!==anchor||preview.b!==chosen||preview.k!==kind||preview.jobs!==g.jobs){
+   preview={rev:g.rev,a:anchor,b:chosen,k:kind,jobs:g.jobs,job:areaPlan(g,kind,anchor,chosen,null,map)}
+  }
+  return preview.job
+ }
+ function localSources(){
+  const {x,z}=chosen,b={x,z,kind},near=sources(g,b)
+  if(near.length)return near
+  const points=kind==='sawmill'?treesIn(g,map,{x:x-22,z:z-22},{x:x+22,z:z+22}).sort((u,v)=>distance(u,b)-distance(v,b)):[]
+  return resourcePoints(g,b,points)
+ }
  function send(command,msg=''){
    if(shared){shared.send(command,msg);return true}
    const error=execute(g,command)
@@ -216,7 +270,7 @@ export async function kingdom(map,jump,touch,camera,atHome){
    const bar=commandBar(units,formation,mode,drawer)
    if(orders.dataset.last!==bar){orders.innerHTML=bar;orders.dataset.last=bar}
   }
-  $('viewer').classList.toggle('aiming',!!kind||['aim','assault','rally'].includes(mode))
+  $('viewer').classList.toggle('aiming',!!kind||['aim','assault','rally','via','flags'].includes(mode))
   if(war.fighting)$('company').disabled=true
   else $('company').disabled=false
   for(const k in res)set($(k),g.stock[k])
@@ -227,7 +281,7 @@ export async function kingdom(map,jump,touch,camera,atHome){
     el.setAttribute('aria-pressed',String(active))
     el.disabled=war.fighting&&el.dataset.action!=='war'
   }
-  tray.hidden=!panel||compact&&!drawer
+  tray.hidden=!panel||compact&&!drawer||mode==='flags'
   if(tray.hidden){if(tray.firstChild)tray.replaceChildren();return}
   let heading='',body=''
   if(panel==='build'){
@@ -244,6 +298,16 @@ export async function kingdom(map,jump,touch,camera,atHome){
     heading=names[kind]
     const job=order()
     body='<p>'+(job?.error||(job?(price(job.cost)||'Bauern beauftragen')+' · Tippe zum Versetzen erneut.':kind==='wall'?(anchor?'Endpunkt wählen.':'Startpunkt wählen. Zwei Punkte ergeben eine gerade Mauer.'):kind==='clear'?'Tippe auf einen Baum. Du erhältst 32 Holz.':kind==='level'?'Das Gelände wird an die Höhe der Mitte angepasst.':kind==='bridge'?'Tippe in den Fluss. Die Bauern bauen vom Ufer aus.':kind==='harbor'?'Flaches Ufer antippen. Der Steg richtet sich zum Wasser aus.':kind==='battery'?'Bauern errichten hier ein schussbereites Katapult.':'Freien Boden antippen.'))+'</p>'
+    if(industry(kind)&&!job?.error){
+     const n=chosen?localSources().length:0
+     body=desc((kind==='mine'?'Am Steinbruch oder auf einer Anhöhe bauen.':'Am Waldrand bauen.')+(chosen?(n?' '+n+' Quellen in Reichweite.':' Keine Quelle in Reichweite.'):'')+' +2 je Lieferung.')
+    }
+    if(landscapeTool(kind)){
+     if(area)body=desc(job?.error||(job?
+      (kind==='clear'?job.parts.length+' Bäume · bis zu '+job.parts.length*32+' Holz':job.parts.length+' Stellen'+(kind==='level'?' · Höhe der Mitte':''))+(job.skipped?' · '+job.skipped+' ausgelassen':''):
+      anchor?'Gegenüberliegende Ecke wählen.':'Fläche aufziehen oder zwei Ecken antippen. Auf dem Handy kurz halten und ziehen.'))
+     body='<div class="tabs">'+btn('land-point','Einzeln','',area?'':'on')+btn('land-area','Fläche','',area?'on':'')+'</div>'+body
+    }
     if(kind==='bridge'&&!job)body+=row(btn('cross','Nächste Furt'))
     if(kind==='harbor'&&!job)body+=row(btn('bank','Zum nächsten Fischgrund'))
     if(job&&kind==='wall'){
@@ -252,14 +316,22 @@ export async function kingdom(map,jump,touch,camera,atHome){
     }
     body+=row(btn('back','Zurück'),...(anchor?[btn('restart','Neu ansetzen')]:[]),...(job?[btn('confirm','Auftrag geben','','primary',!!job.error)]:[]))
    }
+  }else if(panel==='work'){
+   heading='Bauern'
+   body=laborPanel(workforce(g),duty)
+  }else if(panel==='network'){
+   heading=schoolKind==='keep'?'Bauern ausbilden':names[schoolKind]+' · Nachschub'
+   const valid=new Set(facilities(g,schoolKind).map(b=>b.id))
+   for(const id of schools)if(!valid.has(id))schools.delete(id)
+   body=valid.size?recruitment(g,schoolKind,schools):row(btn('train','Zur Ausbildung'))
   }else if(panel==='army'){
    heading='Heer'
    body=armyList(g,soldiers(),world,groupSizes())
   }else if(panel==='squad'){
    heading=({group:'Auswahl',form:'Aufstellung',gear:'Belagerungsgeräte',work:'Arbeit zuweisen'})[drawer]
    if(drawer==='work'){
-     const count=k=>units.filter(u=>lookup(g,u.job)?.kind===k).length
-     body=row(...['food','wood','stone'].map(k=>btn('assign-'+k,res[k],count(k==='food'?'field':k)+' zugeteilt')),btn('farmer','Bauer +','35 Nahrung'))
+     const idle=workforce(g).idle
+     body=desc(units.length+' ausgewählt')+assignments(units.length)+row(btn('work','Bauern filtern',idle.length+' untätig'),btn('network-keep','Bauern ausbilden'))
    }else body=orderDrawer(g,units,formation,drawer,groupSizes())
   }else if(panel==='detail'){
     heading=(focus.enemy?otherName(focus)+' · ':'')+(focus.cannon?'Kanonenturm':named(focus))
@@ -267,7 +339,7 @@ export async function kingdom(map,jump,touch,camera,atHome){
     else if(['harbor','boat','fish'].includes(focus.kind)&&focus.hp!==0)body=navalPanel(g,focus)
     else if(wildlife[focus.kind])body=desc(wildlife[focus.kind].food+' Nahrung · '+(focus.kind==='lion'?'Zwei Bauern nötig':'Ein Bauer genügt'))+row(btn('hunt','Jagen','','primary'))
     else if(mode==='rally')body=desc('Tippe auf den neuen Sammelpunkt.')+row(btn('disarm','Abbrechen'))
-    else if(['field','wood','stone'].includes(focus.kind))body=desc(g.folk.filter(u=>u.job===focus.id).length+' Bauern zugeteilt')+row(btn('gather','Bauer zuweisen'))
+    else if(['field','wood','stone'].includes(focus.kind))body=desc(g.folk.filter(u=>u.job===focus.id).length+' Bauern zugeteilt')+row(btn('gather','1 Untätigen'),btn('gather-idle','Alle Untätigen',workforce(g).idle.length+' verfügbar'))
     else body=school(g,focus)||desc(({house:'Beim Bau ist ein Bauer eingezogen.',wall:'Blockiert den Weg der Angreifer.',well:'Wasser für dein Dorf'})[focus.kind]||'')+row(btn('build','Weiterbauen'))
   }else if(panel==='tech'){
    heading='Forschung';body=techTree(g,branch)
@@ -324,8 +396,33 @@ export async function kingdom(map,jump,touch,camera,atHome){
   if(a==='close'){close();return}
   if(a==='clear'){reset();update();touch();return}
   if(a==='scope')world=!!Number(k)
-  if(a==='drawer'){drawer=drawer===k?'':k;mode=''}
+  if(a==='drawer'){via=null;drawer=drawer===k?'':k;mode=''}
   if(a==='attackmode')setAttack()
+  if(a==='via'){
+   drawer='';via=null;mode='via'
+   note('Flanke · Wähle den Punkt, über den dein Heer anmarschiert.')
+  }
+  if(a==='duty')duty=k
+  if(a==='laborpick'||a==='laborfind'){
+   const crew=workforce(g)[duty]
+   if(!crew.length){note('Diese Gruppe ist inzwischen leer.');return}
+   use(crew)
+   if(a==='laborfind')showAt(crew[0],95)
+  }
+  if(a==='network')openSchools(k)
+  if(a==='toggleall'){
+   const sites=facilities(g,schoolKind)
+   schools=new Set(sites.length===schools.size?[]:sites.map(b=>b.id))
+  }
+  if(a==='host'){
+   if(schools.has(+k))schools.delete(+k)
+   else schools.add(+k)
+  }
+  if(a==='levy'){
+   const amount=action.split('-')[2]
+   send({op:'reinforce',ids:[...schools],k,count:amount==='fill'?'fill':+amount})
+  }
+  if(a==='flags'){mode='flags';note('Sammelpunkt für alle gewählten Standorte setzen.')}
   if(a==='halt')halt()
   if(a==='recall'||a==='savegroup')group(+k,a==='savegroup')
   if(a==='filter')use(roster(g,ids).filter(o=>o.kind===k))
@@ -356,11 +453,6 @@ export async function kingdom(map,jump,touch,camera,atHome){
    if(!same){
      ids=crew
      panel=a
-     if(a==='work'){
-       const list=workers()
-       if(list.length){panel='squad';ids=list.map(o=>o.id);drawer='work'}
-       else{panel='';note('Alle Bauern sind auf Baustellen.')}
-     }
      if(a==='war')war.open()
 
    }else war.hide()
@@ -370,7 +462,7 @@ export async function kingdom(map,jump,touch,camera,atHome){
    reset();ids=crew
    const req=tools[k].req
    if(req&&!g.tech[req]){panel='tech';branch=pathFor(req);note('Zuerst '+studies[req].name+' erforschen.')}
-   else {panel='build';kind=k;tab=section(k)}
+   else {panel='build';kind=k;area=landscapeTool(k);tab=section(k)}
   }
   if(a==='tab')tab=+k
   if(a==='branch')branch=+k
@@ -387,11 +479,7 @@ export async function kingdom(map,jump,touch,camera,atHome){
    send({op:'queue',id:focus.id,k,count})
   }
   if(a==='refund')send({op:'refund',id:+k},'Auftrag erstattet.')
-  if(a==='farmer'){
-   const b=g.buildings.find(o=>o.hp!==0&&['keep','center'].includes(o.kind))
-   if(b)send({op:'queue',id:b.id,k:'worker'},'Bauer wird ausgebildet.')
-   else note('Baue zuerst ein Dorfzentrum.')
-  }
+  if(a==='staff')send({op:'staff',id:focus.id,count:+k})
   if(a==='hunt'&&send({op:'hunt',id:focus.id,ids},'Jagd begonnen.'))reset()
   if(a==='ship'||a==='lineport')shipAction(a,k,focus,send)
   if(a==='fish')send({op:'fish',id:focus.id},'Fischer unterwegs.')
@@ -417,19 +505,29 @@ export async function kingdom(map,jump,touch,camera,atHome){
     if(p){showAt(p,110);reset()}
   }
   if(a==='undo')send({op:'cancel',id:+k})
-  if(a==='back'||a==='restart'){if(a==='back')kind='';anchor=pointer=chosen=bend=null;mode=''}
+  if(a==='land'){area=k==='area';anchor=chosen=pointer=null}
+  if(a==='back'||a==='restart'){area=a==='restart'&&area;if(a==='back')kind='';anchor=pointer=chosen=bend=null;mode=''}
   if(a==='bend')mode='bend'
   if(a==='straight'){bend=null;mode=''}
   if(a==='confirm'&&chosen){
-   if(send({op:'build',k:kind,p:anchor||chosen,b:chosen,bend,ids},'Bauauftrag erteilt.'))reset()
+   if(area){
+    const job=order()
+    if(!job||job.error){note(job?.error||'Wähle eine Fläche.');return}
+    const trees=kind==='clear'?job.parts.map(({x,z})=>({x,z})):undefined
+    if(send({op:'area',k:kind,p:anchor,b:chosen,trees,ids},'Fläche beauftragt.'))reset()
+   }else if(send({op:'build',k:kind,points:industry(kind)?localSources().slice(0,4).map(({x,z})=>({x,z})):undefined,p:anchor||chosen,b:chosen,bend,ids},'Bauauftrag erteilt.'))reset()
   }
   if(a==='form'){
     formation=k;drawer=''
-    const selected=roster(g,ids),u=visible(camera()).find(o=>ids.includes(o.id)&&o.kind!=='worker')||selected.find(o=>o.kind!=='worker')
+    const chosenIds=new Set(ids),selected=roster(g,ids),u=visible(camera()).find(o=>chosenIds.has(o.id)&&o.kind!=='worker')||selected.find(o=>o.kind!=='worker')
     if(u&&ids.length>1)send({op:'form',ids,k,p:{x:u.x,z:u.z}})
   }
-  if(a==='assign'&&send({op:'assign',ids,k},'Arbeit zugewiesen.'))reset()
-  if(a==='gather'&&send(focus.id==null?{op:'timber',p:focus}:{op:'gather',id:focus.id},'Bauer unterwegs.'))reset()
+  if(a==='assign'){
+   const scope=panel==='work'?duty:undefined
+   const crew=scope?workforce(g)[scope].map(u=>u.id):ids
+   if(crew.length&&send({op:'assign',ids:crew,scope,k}))reset()
+  }
+  if(a==='gather'&&send(focus.id==null?{op:'timber',p:{x:focus.x,z:focus.z},count:k}:{op:'gather',id:focus.id,count:k}))reset()
   if(a==='raid'&&send({op:'raid',k})){reset();jump('front')}
   if(a==='front'){reset();jump('front')}
   if(a==='withdraw'){send({op:'withdraw'});reset();jump('home')}
@@ -449,6 +547,8 @@ export async function kingdom(map,jump,touch,camera,atHome){
    if(war.fighting)return true
    if(right&&(kind||mode==='rally'||mode==='aim')){close();return true}
    let pt=target(c,x,y)
+   if(mode==='flags'){if(pt)setFlags(pt);return true}
+   if(mode==='via'||via){if(pt)dispatch(pt);return true}
    if(mode==='aim'||mode==='rally'){
     if(pt&&send(mode==='aim'?{op:'fire',ids,p:pt}:{op:'rally',id:focus.id,p:pt},mode==='aim'?'Feuer!':'Sammelpunkt gesetzt.'))mode=''
     update();return true
@@ -456,6 +556,12 @@ export async function kingdom(map,jump,touch,camera,atHome){
    if(kind){
     if(!pt||!inside(pt)){note('Wähle eine Stelle auf der Karte.');return true}
     if(c.d>820)showAt(pt,190)
+    if(area){
+     pointer=pt
+     if(!anchor)anchor=pt
+     else chosen=pt
+     update();touch();return true
+    }
     if(kind==='clear'){
      const tree=localTrees(g,map,pt).concat(g.trees.filter(o=>!o.cut&&o.orchard)).map(o=>{
        const [tx,ty,d]=project(c,g,o,o.h*.45)
@@ -500,6 +606,7 @@ export async function kingdom(map,jump,touch,camera,atHome){
    }
    previous=null
    if(!pt||!inside(pt))return false
+   if(right&&panel==='network'){setFlags(pt);return true}
    if(right&&rallyHost()){
     send({op:'rally',id:focus.id,p:pt},'Sammelpunkt gesetzt.');return true
    }
@@ -523,7 +630,12 @@ export async function kingdom(map,jump,touch,camera,atHome){
    }
    if(right)return true
    const obj=(g.contest&&enemy)||boat||pick(g.buildings,height,10)||g.buildings.find(o=>bridgeHit(o,pt))||animal||fish||pick(g.sites,()=>.6,11)||pick(g.trees,o=>o.h*.45,12)||pick(localTrees(g,map,pt),o=>o.h*.45,10)
-   if(obj){reset();focus=obj;panel='detail'}
+   if(obj&&!obj.enemy&&channel(obj.kind)&&shift&&(panel==='network'&&schoolKind===family(obj.kind)||rallyHost()&&family(focus.kind)===family(obj.kind))){
+    const selected=new Set(panel==='network'?schools:[focus.id])
+    if(selected.has(obj.id))selected.delete(obj.id)
+    else selected.add(obj.id)
+    openSchools(obj.kind,selected)
+   }else if(obj){reset();focus=obj;panel='detail'}
    else if(panel){reset()}
    else return false
    war.hide();update();return true
@@ -534,18 +646,24 @@ export async function kingdom(map,jump,touch,camera,atHome){
    if(marks.width!==c.w||marks.height!==c.h){marks.width=c.w;marks.height=c.h}
    ctx.clearRect(0,0,c.w,c.h)
    const selected=new Set(ids)
+   const mass=g.folk.length+(g.rival?.folk.length||0)>350
    if(c.d>420){
     for(const o of [...g.buildings,...g.folk,...rivals(),...g.boats,...g.jobs.map(j=>j.a)]){
      if(o.hp===0)continue
      const [a,b,d]=project(c,g,o,1)
      if(d<1)continue
+     if(a<0||b<0||a>c.w||b>c.h)continue
+     if(mass&&!radius[o.kind]){
+      ctx.fillStyle=selected.has(o.id)?'#ffe08a':o.enemy?'#f97660':'#8accff'
+      ctx.fillRect(a-1,b-1,3,3);continue
+     }
      const r=['castle','center','keep'].includes(o.kind)?4:1.75
      ctx.fillStyle=o.enemy?'#ff785f':'#9ddaff';ctx.strokeStyle='#191515';ctx.lineWidth=1.5
      ctx.beginPath();ctx.arc(a,b,r,0,Math.PI*2);ctx.stroke();ctx.fill()
     }
    }
    battleMarks(ctx,c,g,project,signal,ids)
-   if(c.d>820)return
+   if(c.d>820&&!kind)return
    const line=(pts,col,width=1,fill='')=>{
     ctx.beginPath()
     for(const p of pts){
@@ -559,7 +677,15 @@ export async function kingdom(map,jump,touch,camera,atHome){
    }
    const ring=(u,r,col)=>line(Array.from({length:25},(_,i)=>({x:u.x+Math.sin(i*Math.PI/12)*r,z:u.z+Math.cos(i*Math.PI/12)*r})),col,1.8)
    const square=(p,r)=>[[-1,-1],[1,-1],[1,1],[-1,1]].map(([a,b])=>({x:p.x+a*r,z:p.z+b*r}))
-   for(const u of g.folk)if(selected.has(u.id))ring(u,.84,'#ffec92')
+   if(ids.length>36){
+    ctx.fillStyle='#ffec92'
+    for(const u of g.folk)if(selected.has(u.id)){
+     const [a,b,d]=project(c,g,u)
+     if(d>0&&a>=0&&b>=0&&a<c.w&&b<c.h)ctx.fillRect(a-2,b,5,2)
+    }
+   }else for(const u of g.folk)if(selected.has(u.id))ring(u,.84,'#ffec92')
+   if(via)ring(via,1.9,'#ffb566')
+   if(panel==='network')for(const b of g.buildings)if(schools.has(b.id))ring(b,radius[b.kind]||2,'#ffec92')
    if(focus)ring(focus,radius[focus.kind]||1,'#ffec92')
    if(war.battle)for(const u of war.battle.units)if(u.hp>0){
     const p={x:(field.x-X)/U+u.x,z:(field.z-Z)/U+u.z}
@@ -569,8 +695,10 @@ export async function kingdom(map,jump,touch,camera,atHome){
      ctx.fillStyle=u.team?'#ff8b79':'#8bd6ff';ctx.fillRect(x-8,y+1,16*u.hp/100,2)
     }
    }
-   for(const u of g.folk)if(selected.has(u.id)&&engine(u.kind))ring(u,reach(g,u),'#ffdf82')
+   if(ids.length<40)for(const u of g.folk)if(selected.has(u.id)&&engine(u.kind))ring(u,reach(g,u),'#ffdf82')
    if(focus&&!focus.enemy&&['tower','castle','keep'].includes(focus.kind))ring(focus,reach(g,focus),'#ffdf82')
+   if(industry(focus?.kind))ring(focus,supplyRange,'#ffec92')
+   if(focus?.kind==='hospital')ring(focus,16,'#a5e5bb')
    if(focus?.kind==='monument')ring(focus,25,'#ffdf82')
    if(panel==='squad'&&roster(g,ids).some(u=>u.kind==='worker')||focus?.kind==='boat')for(const o of g.fish)if(distance(o,local(c))<100)ring(o,1.9,'#a4f6f7')
    // One readable route with the destination of every formation slot.
@@ -582,15 +710,19 @@ export async function kingdom(map,jump,touch,camera,atHome){
      line([u,...u.path],color+'b0',1.5)
      drawn++
     }
+    if(ids.length>128&&u.id%Math.ceil(ids.length/128))continue
     const [x,y,z]=project(c,g,u.path.at(-1),.18)
     if(z>0){ctx.fillStyle=color;ctx.beginPath();ctx.arc(x,y,2.4,0,Math.PI*2);ctx.fill()}
    }
    if(focus?.rally){line([focus,focus.rally],'#ffea94',2);ring(focus.rally,.86,'#fff')}
+   const queues=new Map()
+   for(const q of g.queue)if(!queues.has(q.at))queues.set(q.at,q)
    for(const u of [...g.buildings,...g.folk,...g.boats,...(g.raid?.foes||rivals())]){
-    if((u.hp==null||u.hp===0||u.hp===u.maxHp&&!u.enemy&&!selected.has(u.id))&&!u.setup&&!g.queue.some(q=>q.at===u.id))continue
+    if(mass&&!radius[u.kind]&&!u.setup&&!(ids.length<=20&&selected.has(u.id))&&u!==focus)continue
+    if((u.hp==null||u.hp===0||u.hp===u.maxHp&&!u.enemy&&!selected.has(u.id))&&!u.setup&&!queues.has(u.id))continue
     const [x,y,z]=project(c,g,u,({tower:10,keep:(u.enemy?u.yard:g.tech.yard)?15:11,camp:9,church:12,treb:6,knight:3.5,rider:3.5,bridge:2}[u.kind]|| (radius[u.kind]?7:2.6)))
     if(z<=0)continue
-    const q=g.queue.find(q=>q.at===u.id)
+    const q=queues.get(u.id)
     ctx.fillStyle='#192124';ctx.fillRect(x-14,y,28,5)
     ctx.fillStyle=q||u.setup?'#ffcd75':u.enemy?'#ff897a':'#83d3b1'
     ctx.fillRect(x-13,y+1,26*(q?1-q.left/(q.duration||all[q.k].seconds):u.setup?1-u.setup/(u.kind==='treb'?3.5:1.75):u.hp/u.maxHp),3)
@@ -608,12 +740,25 @@ export async function kingdom(map,jump,touch,camera,atHome){
    // snapping. The outline shows the footprint, not an artificial build zone.
    if(anchor)ring(anchor,.9,'#ffec92')
    if(!p)return
+   if(area){
+    if(anchor){
+     const job=chosen&&order()
+     const color=job?.error?'#ff785f':'#9affc4'
+     line(corners(anchor,p),color,2.4,color+'35')
+     if(job)for(const part of job.parts){
+      const [x,y,z]=project(c,g,part,.48)
+      if(z>0){ctx.fillStyle=color;ctx.fillRect(x-2,y-2,5,5)}
+     }
+    }
+    return
+   }
    const job=plan(g,kind,anchor||p,p,bend)
    const color=job.error?'#ff6957':'#9affc4'
+   if(industry(kind))ring(p,supplyRange,'#ffec92')
    if(['raise','cut','level'].includes(kind))ring(p,4.7,color)
    if(kind==='wall'&&anchor)line([anchor,...job.parts,p],color,5)
    for(const b of job.parts)line(kind==='bridge'?bridgeOutline(b):square(b,kind==='wall'?.56:radius[kind]||1.7),color,1.7,color+'5c')
  }
  return {g,advance,overlay,pause,click,hover,close,selectBox,orderMap,shortcut,group,
-  get canSelect(){return !war.fighting&&!kind&&!mode},get battle(){return war.battle}}
+  get canSelect(){return !war.fighting&&(!kind||area)&&!mode},get battle(){return war.battle}}
 }

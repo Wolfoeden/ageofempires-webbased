@@ -1,3 +1,4 @@
+import {industry,openSite,sourceType} from '../welt/industry.js'
 import {planBridge,bridgeBlocks,approaches,deckSpeed,washedOut} from '../welt/bruecken.js'
 import {ranks,clearOrders} from '../welt/ranks.js'
 import {inside as inValley,march,ford} from '../welt/wege.js'
@@ -5,6 +6,12 @@ import {harborSite} from '../welt/wild.js'
 import {stand} from '../welt/revier.js'
 import {sin,cos,hypot,sqrt,abs,min,max,PI,atan2,floor,round,rng,clamp,smooth,ground,walkH,radius,plain,bridge,shore,distance,fortR,segment,roadDist} from './world.js'
 export const tools={
+ sawmill:{name:'Sägewerk',cost:{wood:55,stone:10}},
+ mine:{name:'Bergwerk',cost:{wood:70,stone:20}},
+ depot:{name:'Lagerhaus',cost:{wood:55,stone:15}},
+ hospital:{name:'Lazarett',cost:{wood:80,stone:55},req:'mercy'},
+ mill:{name:'Windmühle',cost:{wood:60,stone:15}},
+ stall:{name:'Marktstand',cost:{wood:30}},
  center:{name:'Dorfzentrum',cost:{wood:95,stone:40}},
  castle:{name:'Burg',cost:{wood:80,stone:155},req:'charter'},
  battery:{name:'Feldkatapult',cost:{wood:65,stone:25},req:'gears'},
@@ -109,16 +116,18 @@ function go(g,u,target){
  u.path=path;u.rev=g.rev;return true
 }
 export function command(g,ids,p,site=null,formation='line'){
- const list=g.folk.filter(u=>ids.includes(u.id)&&!u.task&&!u.deployed&&!u.setup&&u.hp!==0)
- const slots=ranks(list,p,formation)
+ const wanted=new Set(ids)
+ const list=g.folk.filter(u=>wanted.has(u.id)&&!u.task&&!u.deployed&&!u.setup&&u.hp!==0)
+ const slots=site?null:ranks(list,p,formation)
  let count=0
- list.forEach((u,i)=>{
-   const goal=site||slots[i]
-   if(site&&u.kind!=='worker'||!go(g,u,goal))return
-   if(u.load)g.stock[u.load]+=u.amount
-   clearOrders(u);u.hunt=null;u.load=null;u.job=site?.id||null;u.timer=site?1.64:0;count++
- })
+ for(let i=0;i<list.length;i++)if(sendUnit(g,list[i],site||slots[i],site))count++
  return count
+}
+export function sendUnit(g,u,goal,site=null){
+ if(u.task||u.deployed||u.setup||u.hp===0||site&&u.kind!=='worker'||!go(g,u,goal))return false
+ if(u.load)g.stock[u.load]+=u.amount
+ clearOrders(u);u.hunt=null;u.load=null;u.job=site?.id||null;u.timer=site?1.64:0
+ return true
 }
 // A quadratic arc with the chosen midpoint on the curve. Resample by arc
 // length, so the blocks touch and their price follows the actual wall length.
@@ -208,11 +217,11 @@ export function start(g,work,ids=[]){
  if(work.error)return work.error
  const {kind,a,b,parts,cost}=work
  const available=g.folk.filter(u=>u.kind==='worker'&&u.hp!==0)
- const selected=available.filter(u=>ids.includes(u.id))
+ const wanted=new Set(ids),selected=available.filter(u=>wanted.has(u.id))
  const hands=(selected.length?selected:available).filter(u=>!u.task).sort((l,r)=>distance(l,a)-distance(r,a))
  const id=g.next++,crew=[]
  for(const u of hands){
-  const spot=parts[min(parts.length-1,crew.length)]
+  const spot=parts[work.area?0:min(parts.length-1,crew.length)]
   let path
   if(kind==='bridge'){
    // Only the first builder chooses a bank. Other workers join that crew.
@@ -238,7 +247,7 @@ export function start(g,work,ids=[]){
  if(!crew.length)return 'Kein freier Bauer kann diese Stelle erreichen.'
  for(const k in cost)g.stock[k]-=cost[k]
  const labor={battery:13,center:26,castle:44,monument:18,wonder:96,harbor:20,bridge:26}
- g.jobs.push({...work,id,crew,done:0,total:kind==='wall'?2.15*parts.length: labor[kind]||(radius[kind]&&kind!=='field'?16:8)})
+ g.jobs.push({...work,id,crew,done:0,total:work.area?parts.length*(kind==='clear'?4:6):kind==='wall'?2.15*parts.length: labor[kind]||(radius[kind]&&kind!=='field'?16:8)})
  return ''
 }
 function end(g,j,ok){
@@ -246,7 +255,24 @@ function end(g,j,ok){
  if(ok){
    const {kind,a}=j
    if(g.surface)g.finished=kind
-   if(kind==='clear'){
+   if(j.area){
+    let done=0
+    for(const p of j.parts){
+     if(p.skip)continue
+     if(kind==='clear'){
+      let tree=g.trees.find(o=>distance(p,o)<.38)
+      if(!tree)tree=stand(g,p)
+      if(!tree||tree.cut||g.rival?.trees?.some(o=>o.cut&&distance(o,p)<.38))continue
+      if(tree.id===g.next){g.next++;g.trees.push(tree)}
+      tree.cut=true;g.stock.wood+=32
+     }else{
+      g.edits.push({kind,x:p.x,z:p.z,y:j.level,dy:kind==='raise'?1.72:-1.72})
+     }
+     done++
+    }
+    g.finished='area'
+    g.event={n:(g.event?.n||0)+1,msg:names[kind]+' · '+done+' von '+j.parts.length+(kind==='clear'?' Bäumen · +'+(done*32)+' Holz':' Stellen bearbeitet')}
+   }else if(kind==='clear'){
     const o=lookup(g,j.target);if(o)o.cut=true
     g.stock.wood+=32
    }else if(kind==='battery'){
@@ -263,6 +289,7 @@ function end(g,j,ok){
        for(const end of approaches(b,b))for(const t of g.trees)if(!t.cut&&distance(t,end)<3.9)t.cut=true
       }
       g.buildings.push(b)
+      if(industry(kind))openSite(g,b,j.points)
       if(kind==='wall'||kind==='harbor')for(const o of g.trees)if(!o.cut&&distance(o,p)<(kind==='harbor'?radius.harbor+.45:1.25))o.cut=true
     }
    }
@@ -279,7 +306,7 @@ function end(g,j,ok){
     // A travelling crew stays available at a remote construction site.
     if(ok&&u.job&&distance(u,lookup(g,u.job)||u)>70)u.job=null
     if(j.kind==='field'&&ok&&u.id===j.crew[0])u.job=g.buildings.at(-1).id
-    if(ok&&(['center','castle','battery','wonder','monument','harbor'].includes(j.kind)||g.surface&&j.kind==='house'&&distance(j.a,g.buildings[0])>70)){
+    if(ok&&(['center','castle','battery','wonder','monument','harbor','hospital','depot','sawmill','mine','mill','stall'].includes(j.kind)||g.surface&&j.kind==='house'&&distance(j.a,g.buildings[0])>70)){
       const {x,z}=j.parts[0],r=radius[j.kind]+1.25
       const a=atan2(u.x-x,u.z-z)
       for(let i=0;i<8;i++){
@@ -301,14 +328,21 @@ export function recruit(g,kind){
  command(g,[id],plain(-9+(id%4),2));return ''
 }
 function walk(g,u,dt){
- const p=u.path[0],d=distance(u,p)
- if(!d){u.path.shift();return}
- const slope=clamp((walkH(g,p.x,p.z)-walkH(g,u.x,u.z))/d,0,1.3)
- const speed=(u.speed|| (u.kind==='knight'?3.76:2.73))*(g.surface?deckSpeed(g,u.x,u.z):roadDist(u.x,u.z)<.25?1.26:1)/(1+.58*slope)
- const f=min(1,speed*dt/d)
- u.angle=atan2(p.x-u.x,p.z-u.z)
- u.walk+=f*d*3.18;u.x+=(p.x-u.x)*f;u.z+=(p.z-u.z)*f
- if(f===1)u.path.shift()
+ // Carry leftover time across waypoints. Splitting a route into short
+ // segments must not make a unit slower than its neighbour.
+ const speed=(u.speed||(u.kind==='knight'?3.76:2.73))*(u.kind==='worker'&&g.tech?.carts?1.15:1)
+ while(dt>0&&u.path.length){
+  const p=u.path[0],d=distance(u,p)
+  if(d<1e-7){if(u.via&&distance(p,u.via)<.01)delete u.via;u.path.shift();continue}
+  const slope=clamp((walkH(g,p.x,p.z)-walkH(g,u.x,u.z))/d,0,1.3)
+  const pace=speed*(g.surface?deckSpeed(g,u.x,u.z):roadDist(u.x,u.z)<.25?1.26:1)/(1+.58*slope)
+  const f=min(1,pace*dt/d)
+  u.angle=atan2(p.x-u.x,p.z-u.z)
+  u.walk+=f*d*3.18;u.x+=(p.x-u.x)*f;u.z+=(p.z-u.z)*f
+  if(f<1)return
+  if(u.via&&distance(p,u.via)<.01)delete u.via
+  dt-=d/pace;u.path.shift()
+ }
 }
 // Pre-index the few buildings affecting economy. Rebuild once after construction.
 const economy=new WeakMap()
@@ -317,20 +351,20 @@ function district(g){
  if(!d||d.rev!==g.rev||d.size!==g.buildings.length){
    const keep=g.buildings.find(o=>o.kind==='keep')
    const home=g.surface&&keep?{x:keep.x+9.4,z:keep.z+14.7}:{x:-.6,z:5.7}
-   const depots=g.buildings.filter(b=>b.kind==='center')
+   const depots=g.buildings.filter(b=>industry(b.kind)||b.kind==='center'||b.kind==='depot'||b.kind==='mill'&&g.tech?.granary)
    if(!g.contest||keep&&keep.hp!==0)depots.push({...home,keep})
    else depots.push(...g.buildings.filter(b=>b.kind==='stall'))
-   d={rev:g.rev,size:g.buildings.length,monuments:g.buildings.filter(b=>b.kind==='monument'),depots}
+   d={rev:g.rev,size:g.buildings.length,hospitals:g.buildings.filter(b=>b.kind==='hospital'),monuments:g.buildings.filter(b=>b.kind==='monument'),depots}
    economy.set(g,d)
  }
  return d
 }
 function deliver(g,u,depots){
- const places=depots.filter(o=>o.hp!==0&&o.keep?.hp!==0).sort((a,b)=>distance(a,u)-distance(b,u))
+ const places=depots.filter(o=>(!industry(o.kind)||u.load===sourceType(o.kind))&&(o.kind!=='mill'||u.load==='food')&&o.hp!==0&&o.keep?.hp!==0).sort((a,b)=>distance(a,u)-distance(b,u))
  for(const b of places){
-  const r=b.kind==='center'?radius.center:0
+  const r=radius[b.kind]||0
   if(distance(u,b)<=r+2.4){
-   g.stock[u.load]+=u.amount;u.load=null;u.timer=0
+   g.stock[u.load]+=u.amount+(industry(b.kind)?2:0);u.load=null;u.timer=0
    return true
   }
   const a=atan2(u.x-b.x,u.z-b.z)
@@ -349,22 +383,46 @@ function deliver(g,u,depots){
 }
 export function step(g,dt){
  g.time+=dt
- const {depots,monuments}=district(g)
+ const {depots,monuments,hospitals}=district(g)
+ if(hospitals.length&&g.time>=(g.nextHeal||0)){
+  g.nextHeal=g.time+1
+  for(const u of g.folk)if(u.hp>0&&u.hp<u.maxHp&&!u.striking&&g.time-(u.flash??-10)>=3&&
+    u.kind!=='treb'&&u.kind!=='catapult'&&hospitals.some(b=>b.hp!==0&&distance(b,u)<=16)){
+   u.hp=min(u.maxHp,u.hp+(g.tech.surgery?12:6));u.healed=g.time
+  }
+ }
  const rate=p=>monuments.some(m=>m.hp!==0&&distance(m,p)<=25)?1.3:1
  for(const u of g.folk){
    if(u.hp===0)continue
    if(g.contest&&u.rev!==g.rev){
      const bank=washedOut(g,u)
+     if(!u.path.length)u.rev=g.rev
      if(bank&&!ford(u.x,u.z)){u.path=[bank];u.rev=g.rev;clearOrders(u)}
    }
    if(u.path.length){
-     if(u.rev!==g.rev){const end=u.path.at(-1);u.path=route(g,u,end)||[];u.rev=g.rev}
+     if(u.rev!==g.rev){const end=u.path.at(-1)
+       if(u.via){
+        const first=route(g,u,u.via),last=first&&route(g,first.at(-1)||u,end)
+        u.path=last?first.concat(last):[]
+       }else u.path=route(g,u,end)||[]
+       u.rev=g.rev}
      if(u.path.length){walk(g,u,dt);continue}
    }
    if(u.task){
     const j=g.jobs.find(j=>j.id===u.task)
     if(!j){u.task=null;continue}
     const k=min(j.parts.length-1,floor(j.done/j.total*j.parts.length)),p=j.bank||j.parts[k]
+    if(j.area){
+     if(distance(u,p)<=3.2){
+      u.angle=atan2(p.x-u.x,p.z-u.z)
+      j.done+=dt*rate(p)*(g.tech?.cranes?1.3:1)
+     }else if(u.areaPart!==k||u.areaJob!==j.id||u.areaRev!==g.rev){
+      u.areaPart=k;u.areaJob=j.id;u.areaRev=g.rev
+      const path=route(g,u,p)
+      if(path?.length&&distance(path.at(-1),p)<=3.2){u.path=path;u.rev=g.rev}
+     }
+     continue
+    }
     if(j.kind!=='wall'&&distance(u,p)>3.2){
      // A change of terrain or a new wall can cut a route after departure.
      // Only a living worker within reach can advance a foundation.
@@ -376,7 +434,7 @@ export function step(g,dt){
       if(distance(u,p)>2.6&&go(g,u,p))continue
     }
     const facing=j.bank?j.parts[0]:p
-    u.angle=atan2(facing.x-u.x,facing.z-u.z);j.done+=dt*rate(p)
+    u.angle=atan2(facing.x-u.x,facing.z-u.z);j.done+=dt*rate(p)*(g.tech?.cranes?1.3:1)
     continue
    }
    if(!u.job&&!u.load)continue
@@ -402,6 +460,13 @@ export function step(g,dt){
    }
  }
  for(const j of g.jobs.slice()){
+  if(j.area&&j.done<j.total){
+   const k=floor(j.done/j.total*j.parts.length)
+   const hands=g.folk.filter(o=>o.task===j.id&&o.hp!==0)
+   if(hands.length&&hands.every(u=>!u.path.length&&u.areaPart===k&&u.areaJob===j.id&&u.areaRev===g.rev&&distance(u,j.parts[k])>3.2)){
+    j.parts[k].skip=true;j.done=(k+1)*j.total/j.parts.length+1e-7
+   }
+  }
   if(j.done>=j.total)end(g,j,true)
   else if(g.contest&&!g.folk.some(u=>u.task===j.id&&u.hp!==0)){
     end(g,j,false)

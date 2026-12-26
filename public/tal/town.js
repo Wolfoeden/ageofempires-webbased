@@ -233,6 +233,55 @@ export function buildModel(m,g,b){
  const r=rng(754321*b.id)
  if(kind==='keep'){castle(m);if(g.tech?.yard)forecourt(m)}
  if(['barracks','forge','range','academy','workshop','stable'].includes(kind))guildHouse(m,b)
+ if(kind==='sawmill'){
+  m.box(0,-.55,0,4.7,.83,3.8,ash)
+  for(const i of [-1,1])for(const j of [-1,1])m.box(i*1.95,.23,j*1.55,.21,2.52,.21,dark)
+  roof(m,0,2.71,0,4.95,1.52,4.21,red)
+  m.box(0,.35,-.65,4.13,1.93,1.52,oak)
+  m.box(0,.49,.79,3.58,.51,.96,dark)
+  for(let i=0;i<5;i++){
+   const y=.44+(i>2?.41:0),x=i>2?i-3-.52:i-1
+   m.beam([x*.54,y,.72],[x*.54,y,2.16],.24,oak,8)
+   m.beam([x*.54,y,2.15],[x*.54,y,2.2],.2,cream,8)
+  }
+  for(const i of [-1,1])m.beam([i*1.9,1.54,1.55],[i*.94,2.58,1.55],.13,oak)
+  m.box(0,1.69,1.57,2.5,.28,.06,iron)
+ }
+ if(kind==='mine'){
+  for(let i=0;i<20;i++){
+   const t=.69+4.91*i/20
+   m.lump(Math.sin(t)*1.76,.53,Math.cos(t)*1.61,.91,1.1+r()*1.34,.9,tint(ash,.77+r()*.4),r)
+  }
+  m.box(0,-.17,.54,1.96,2.35,1.47,black)
+  for(const i of [-1,1]){
+   m.box(i*.98,-.21,1.49,.27,2.54,.36,oak)
+   m.box(i*.43,.08,1.69,.105,.11,2.65,iron)
+  }
+  m.box(0,2.2,1.49,2.72,.38,.43,dark)
+  for(let i=0;i<5;i++)m.box(0,.025,.75+i*.52,1.26,.08,.19,oak)
+  m.box(0,.32,2.22,1.18,.54,.88,oak,1.36)
+  for(let i=0;i<5;i++)m.lump(r()-.5,.82,2.2+r()*.48-.24,.26,.33,.31,stone,r)
+ }
+ if(kind==='hospital'||kind==='depot'){
+  const hospital=kind==='hospital'
+  m.box(0,-.36,0,4.24,.82,3.54,ash)
+  m.box(0,.46,0,4,2.18,3.32,hospital?cream:oak)
+  for(const j of [-1,1])for(const i of [-1,0,1]){
+   m.box(i*1.94,.34,j*1.66,.15,2.38,.16,dark)
+   if(i)m.box(i*1.22,1.38,j*1.67,.54,.79,.07,iron)
+  }
+  m.box(0,.42,1.69,1.23,1.88,.12,dark)
+  roof(m,0,2.63,0,4.88,1.83,4.18,hospital?slate:red)
+  if(hospital){
+   for(const j of [-1,1]){
+    m.box(0,2.17,j*1.81,1.02,1.32,.08,chalk)
+    m.box(0,2.33,j*1.87,.23,1.01,.07,red);m.box(0,2.75,j*1.87,.78,.23,.09,red)
+   }
+  }else for(let i=0;i<3;i++){
+   m.box(i-1,.24,2.1,.88,.79,.76,oak)
+   m.box(i-1,.78,2.1,.91,.08,.8,iron)
+  }
+ }
  if(kind==='mill')mill(m)
  if(kind==='house'||kind==='church')cottage(m,b,r)
  if(kind==='field')field(m,b,r,g)

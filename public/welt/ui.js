@@ -37,12 +37,13 @@ export function hud(cam,name,g){
    ctx.beginPath();ctx.arc(x,z,r,0,Math.PI*2);ctx.stroke();ctx.fill()
  }
  if(g){
-  const marks=new Set()
+  const marks=new Set(),hits=new Set()
   for(const u of [...g.folk,...(g.rival?.folk||g.raid?.foes||[])]){
    if(u.hp===0||u.kind==='worker')continue
    const x=(4892+u.x*2.6)*390/9216,z=(3392+u.z*2.6)*260/6144
    const key=Math.floor(x/4)+128*Math.floor(z/4)+(u.enemy?16384:0)
-   if(g.time-u.flash<1){
+   if(g.time-u.flash<1&&!hits.has(key)){
+    hits.add(key)
     ctx.strokeStyle='#ffae63';ctx.lineWidth=2
     ctx.beginPath();ctx.arc(x,z,7+7*(g.time-u.flash),0,Math.PI*2);ctx.stroke()
    }

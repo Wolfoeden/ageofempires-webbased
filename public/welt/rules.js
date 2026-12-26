@@ -1,5 +1,8 @@
+import {industry,resourcePoints,sources} from './industry.js'
+import {areaPlan} from './landwork.js'
+import {workforce} from './labor.js'
 import {stand} from './revier.js'
-import {step,plan,start,command,cancel,route,tools,names,lookup} from '../tal/sim.js'
+import {sendUnit,step,plan,start,command,cancel,route,tools,names,lookup} from '../tal/sim.js'
 import {distance,radius,ground} from '../tal/world.js'
 import {clearOrders} from './ranks.js'
 import {battleOrder,defend,challenge,fire} from './siege.js'
@@ -27,6 +30,12 @@ export const studies={
  lever:study('workshop','Gegengewicht','Schaltet den zerlegbaren Tribok frei.',{wood:40,stone:20},['crown']),
  powder:study('academy','Schwarzpulver','Voraussetzung für gegossene Geschütze.',{food:50,stone:15},['crown']),
  cannon:study('academy','Geschützguss','Rüste einzelne Wachtürme mit Kanonen aus.',{wood:40,stone:25},['powder'],10),
+ carts:study('stall','Fuhrwerke','Bauern bewegen sich 15 % schneller.',{food:120,wood:130},['quarry','charter'],18),
+ granary:study('mill','Kornspeicher','Windmühlen nehmen Nahrung direkt am Feld an.',{food:90,wood:100},['rotation'],14),
+ cranes:study('academy','Baukräne','Bautrupps leisten 30 % mehr Arbeit.',{wood:160,stone:130},['gears','masonry'],24),
+ surgery:study('church','Wundversorgung','Lazarette heilen 12 statt 6 Leben je Sekunde.',{food:180,wood:80},['mercy','charter'],18),
+ muster:study('barracks','Landwehr','Schwertkämpfer und Speerträger werden 25 % schneller ausgebildet.',{food:170,stone:90},['drill','charter'],20),
+ remount:study('stable','Pferdezucht','Reiter und Ritter werden 25 % schneller ausgebildet.',{food:250,wood:110},['horses','crown'],28),
  sights:study('workshop','Richtschraube','Belagerungsgeräte verursachen 35 % mehr Schaden.',{wood:35,stone:15},['lever'])
 }
 const troop=(at,kind,info,cost,hp,damage,reach,speed,delay,need=[],seconds=4)=>({at,name:names[kind],info,cost,hp,damage,reach,speed,delay,need,seconds,unit:true})
@@ -108,7 +117,42 @@ function enqueue(g,b,k,count=1){
  g.queue.push({id:g.next++,at:b.id,k,left:duration,duration})
  return ''
 }
-export const trainingTime=(g,t)=>t.seconds/(t.unit&&g.buildings.some(b=>b.kind==='wonder'&&b.hp!==0)?2:1)
+// Apply one order to the selected facilities only, filling the shortest
+// queues first. Never overbook, even if a second player just used a slot.
+function reinforce(g,sites,k,count){
+ if(!Object.hasOwn(troops,k)||![1,5,15,'fill'].includes(count))return 'Ungültige Ausbildung.'
+ const beds=new Map()
+ for(const b of sites)if(b.hp!==0&&hosts(b,troops[k]))beds.set(b.id,{b,n:0})
+ for(const q of g.queue){const row=beds.get(q.at);if(row)row.n++}
+ if(!beds.size)return 'Keine passende Ausbildungsstätte.'
+ const rows=[...beds.values()].sort((a,b)=>a.n-b.n)
+ const item=troops[k],needs=missing(g,item)
+ if(needs.length)return 'Benötigt '+needs.join(' und ')+'.'
+ const duration=trainingTime(g,item)
+ const max=count==='fill'?rows.length*queueLimit:count
+ let added=0
+ for(let level=rows[0].n;level<queueLimit;level++){
+  for(const row of rows){
+   if(row.n>level)continue
+   const error=pay(g,item.cost)
+   if(error&&!added)return error
+   if(!error){
+    g.queue.push({id:g.next++,at:row.b.id,k,left:duration,duration})
+    row.n++;added++
+   }
+   if(error||added===max){
+    notice(g,added+' × '+names[k]+' in Ausbildung.');return ''
+   }
+  }
+ }
+ if(!added)return 'Alle Plätze belegt.'
+ notice(g,added+' × '+names[k]+' in Ausbildung.');return ''
+}
+export function trainingTime(g,t){
+ if(!t.unit)return t.seconds
+ const rapid=t.at==='barracks'&&g.tech?.muster||t.at==='stable'&&g.tech?.remount
+ return t.seconds*(rapid?.75:1)/(g.buildings.some(b=>b.kind==='wonder'&&b.hp!==0)?2:1)
+}
 export function notice(g,msg){g.event={n:(g.event?.n||0)+1,msg}}
 function complete(g,b,q){
  const k=q.k,item=all[k]
@@ -126,12 +170,12 @@ function complete(g,b,q){
    if(path&&distance(path.at(-1)||pt,pt)<1){u.x=pt.x;u.z=pt.z;break}
   }
   g.folk.push(u)
-  if(k!=='treb')command(g,[u.id],goal)
-  else if(b.rally)command(g,[u.id],goal)
+  if(k!=='treb'||b.rally)sendUnit(g,u,goal)
  }else{
    if(k==='mount')b.cannon=true
    else if(item.local)b[k]=true
    else g.tech[k]=true
+   if(k==='granary')g.rev++
    if(item.local||['yard','mount'].includes(k)){g.finished=k;g.rev++}
    for(const o of [...g.buildings,...g.folk])if(o.hp>0&&o.maxHp){
     const amount=item.local&&o===b?(k==='stoneDeck'?450:k==='rampart'?300:400):k==='yard'&&o.kind==='keep'?350:k==='masonry'&&['wall','tower'].includes(o.kind)?o.maxHp/2:k==='horses'&&['knight','rider'].includes(o.kind)?35:0
@@ -144,10 +188,11 @@ export function advance(g,dt){
  step(g,dt)
  wildStep(g,dt)
  if(g.queue.length){
-  const busy=new Set()
+  const busy=new Set(),buildings=new Map(g.buildings.map(b=>[b.id,b]))
   for(const q of g.queue.slice()){
-   const b=byId(g,q.at)
-   if(!b||busy.has(q.at)||b.hp===0)continue
+   if(busy.has(q.at))continue
+   const b=buildings.get(q.at)
+   if(!b||b.hp===0)continue
    busy.add(q.at);q.left-=dt
    if(q.left<=0){g.queue.splice(g.queue.indexOf(q),1);complete(g,b,q)}
   }
@@ -168,24 +213,39 @@ export function execute(g,c){
  if(!c||typeof c!=='object')return 'Ungültiger Befehl.'
  const {op,k,id,p,b,bend}=c,building=byId(g,id)
  const ids=Array.isArray(c.ids)?c.ids.filter(Number.isInteger):[]
- const list=g.folk.filter(o=>ids.includes(o.id)&&o.hp!==0)
+ const wanted=new Set(ids)
+ const list=ids.length?g.folk.filter(o=>wanted.has(o.id)&&o.hp!==0):[]
+ if(c.via!=null&&(op!=='assault'||!validPoint(g,c.via)))return 'Ungültiger Anmarschpunkt.'
  if((op==='build'&&k==='clear'||op==='timber')&&g.surface&&validPoint(g,p)){
   const tree=stand(g,p)
   if(tree&&tree.id===g.next){
    g.trees.push(tree);g.next++
-   const error=op==='timber'?execute(g,{op:ids.length?'move':'gather',p:point(p),id:tree.id,ids}):start(g,plan(g,k,point(p)),ids)
+   const error=op==='timber'?execute(g,{op:ids.length?'move':'gather',p:point(p),id:tree.id,ids,count:c.count}):start(g,plan(g,k,point(p)),ids)
    if(error)g.trees.pop()
    return error
   }
-  if(op==='timber')return tree?execute(g,{op:ids.length?'move':'gather',p:point(p),id:tree.id,ids}):'Wähle einen Baum am Waldrand.'
+  if(op==='timber')return tree?execute(g,{op:ids.length?'move':'gather',p:point(p),id:tree.id,ids,count:c.count}):'Wähle einen Baum am Waldrand.'
  }
  switch(op){
+ case 'area':{
+  if(!validPoint(g,p)||!validPoint(g,b))return 'Ungültige Fläche.'
+  return start(g,areaPlan(g,k,point(p),point(b),c.trees),ids)
+ }
  case 'build': {
   if(!Object.hasOwn(tools,k)||!validPoint(g,p)||b&&!validPoint(g,b)||bend&&!validPoint(g,bend))return 'Ungültiger Bauplatz.'
   const job=plan(g,k,point(p),b?point(b):point(p),bend?point(bend):null)
+  if(industry(k)&&!job.error)job.points=resourcePoints(g,{...point(p),kind:k},c.points)
   return start(g,job,ids)
  }
  case 'cancel':cancel(g,id);return ''
+ case 'reinforce':return reinforce(g,g.buildings.filter(o=>wanted.has(o.id)),k,c.count)
+ case 'flags':{
+  if(!validPoint(g,p))return 'Kein Sammelpunkt möglich.'
+  const selected=g.buildings.filter(o=>wanted.has(o.id)&&o.hp!==0&&Object.values(troops).some(t=>hosts(o,t)))
+  if(!selected.length)return 'Keine Ausbildungsstätte ausgewählt.'
+  for(const o of selected)o.rally=point(p)
+  return ''
+ }
  case 'queue':return enqueue(g,building,k,c.count)
  case 'refund':{
   const q=g.queue.find(o=>o.id===id)
@@ -203,23 +263,45 @@ export function execute(g,c){
   if(error)return error
   g.stock[k]+=25;return ''
  }
+ case 'staff':{
+   if(!building||!industry(building.kind)||building.hp===0)return 'Kein Betrieb.'
+   const sites=sources(g,building)
+   if(!sites.length)return 'Keine Rohstoffe in der Nähe.'
+   const idle=workforce(g).idle.sort((a,b)=>distance(a,building)-distance(b,building))
+   let n=0
+   for(const u of idle){
+    const site=sites[n%sites.length]
+    if(sendUnit(g,u,site,site)&&++n>=(c.count===1?1:5))break
+   }
+   if(!n)return 'Keine untätigen Bauern in Reichweite.'
+   notice(g,n+' Bauern unterwegs.');return ''
+ }
  case 'gather':{
    const site=lookup(g,id)
    if(!site||!['field','wood','stone'].includes(site.kind))return 'Keine Quelle.'
-   const u=g.folk.filter(o=>o.kind==='worker'&&!o.task&&o.hp!==0).sort((a,b)=>Number(!!a.job)-Number(!!b.job)||distance(a,site)-distance(b,site))[0]
-   return u&&command(g,[u.id],site,site)?'':'Kein freier Bauer kann das Ziel erreichen.'
+   const crew=workforce(g).idle.sort((a,b)=>distance(a,site)-distance(b,site))
+   let n=0
+   for(const u of crew)if(sendUnit(g,u,site,site)){
+    n++;if(c.count!=='idle')break
+   }
+   if(n)notice(g,n===1?'Ein Bauer unterwegs.':n+' untätige Bauern zugewiesen.')
+   return n?'':'Keine untätigen Bauern in Reichweite.'
  }
  case 'assign':{
    const sites=k==='food'?g.buildings.filter(b=>b.kind==='field'&&b.hp!==0):k==='wood'?g.trees.filter(t=>!t.cut):k==='stone'?g.sites:[]
    let n=0
    const assigned=new Map()
    for(const u of g.folk)if(u.job&&u.hp!==0)assigned.set(u.job,(assigned.get(u.job)||0)+1)
+   const groups=c.scope&&workforce(g)
+   const eligible=groups?new Set(Array.isArray(groups[c.scope])?groups[c.scope]:[]):null
    for(const u of list){
+    if(eligible&&!eligible.has(u))continue
     if(u.kind!=='worker'||u.task)continue
     const cost=s=>distance(s,u)+9*(assigned.get(s.id)||0)
     const site=sites.reduce((best,s)=>!best||cost(s)<cost(best)?s:best,null)
-    if(site&&command(g,[u.id],site,site)){n++;assigned.set(site.id,(assigned.get(site.id)||0)+1)}
+    if(site&&sendUnit(g,u,site,site)){n++;assigned.set(site.id,(assigned.get(site.id)||0)+1)}
    }
+   if(n)notice(g,goods[k]+' · '+n+(n===1?' Bauer unterwegs.':' Bauern unterwegs.'))
    return n?'':'Kein freier Bauer oder keine erreichbare Quelle.'
  }
  case 'move':{
@@ -237,7 +319,7 @@ export function execute(g,c){
  }
  case 'fire':return validPoint(g,p)?fire(g,list,point(p)):'Ungültiges Ziel.'
  case 'attack':case 'assault':case 'stop':case 'form':
-  return battleOrder(g,op,list,id,validPoint(g,p)?point(p):null,k)
+  return battleOrder(g,op,list,id,validPoint(g,p)?point(p):null,k,c.via?point(c.via):null)
  case 'raid':return challenge(g,k)
  case 'withdraw':if(g.raid){g.raid.withdraw=true;return ''}break
  }

@@ -2,6 +2,17 @@
 
 In Falkenfurt kannst du im gesamten Flusstal siedeln. Die Landschaft von 9.216 × 6.144 Metern hat eine Höhenkarte mit 3.072 × 2.048 Messpunkten im Abstand von drei Metern und 513.954 Baumpositionen. Die Bauplätze folgen deiner Auswahl auf dem Boden. Steile Hänge, Wasser und belegte Stellen schränken den Bau ein. Drei Pässe und elf Furten verbinden die Regionen.
 
+## Heere, Arbeit und Flächen
+
+- **Bauern** öffnet die untätige Gruppe. Mit **Zeigen** springst du zum ersten Treffer. Du kannst Holzfäller, Steinmetze, Feldarbeiter, Jäger oder laufende Bauern umverteilen. Wer baut, bleibt beim Auftrag. Wähle direkt am Steinbruch **Alle Untätigen**, um diesen Ort zu besetzen.
+- **Heer · Ausbilden** zeigt alle Standorte eines Typs. Wähle die Standorte einzeln oder per Umschaltklick auf der Karte. +1, +5 und +15 gelten insgesamt. Max. füllt bezahlbare Plätze. Die kürzeste Schlange beginnt, jedes Gebäude hat 15 Plätze. Setze einen gemeinsamen Sammelpunkt.
+- **Aufstellung · Über Flanke angreifen** marschiert über den ersten Punkt und rückt von dort kämpfend aufs zweite Ziel vor. Bewaffnete Gegner haben Vorrang. Feindliche Bauern und Priester sind ebenfalls Ziele. Ein gewöhnlicher Marsch ermöglicht den Rückzug.
+- **Bauen · Land** lässt dich zwei Ecken antippen oder mit der Maus einen Bereich aufziehen. Auf dem Handy kurz halten und ziehen. Prüfe die Vorschau und bestätige. Jede Seite darf bis zu etwa 124 m lang sein. Pro Rodung sind bis zu 128 Bäume möglich. Die Bauern arbeiten die Stellen ab. Nach Abschluss werden die Änderungen gemeinsam sichtbar. Ebnen übernimmt die Höhe der Mitte. Einzeln bleibt verfügbar.
+- **Bauen · Dorf** enthält Sägewerk und Bergwerk. Holz bzw. Stein bringen dort zwei Einheiten mehr pro Lieferung. Die Anzeige prüft die Umgebung auf Quellen. Ein Bergwerk kann auf Hochland ein neues Vorkommen erschließen. Lagerhäuser nehmen alle drei Waren an. Marktstände und Windmühlen sind neu baubar. Im Lazarett erholen sich verwundete Truppen nach dem Kampf.
+- **Forschung** ergänzt Fuhrwerke, Kornspeicher, Baukräne, Wundversorgung, Landwehr und Pferdezucht.
+
+Mit `node tests/scale.mjs 10000 render` prüfst du drei simulierte Sekunden auf freiem Gelände mit 10.000 Einheiten pro Seite, die Vorbereitung der Grafikdaten und die Größe eines Spielstands. Dieser Test misst weder Netzwerklatenz noch Bildrate. Bei großen Welten begrenzen Rechenzeit, Paketgröße und Speicher weiterhin die Onlinepartie.
+
 ## Spielen
 
 - Die Startseite und `/welt.html` führen ins Dorf. Mit `/welt.html?frei=1` erkundest du das gleiche Tal ohne Siedlung oder Onlinezugriff.
@@ -35,7 +46,7 @@ Der Server verwaltet Ressourcen, Zeit und Fortschritt über `game/bund.ts`. Die 
 
 ## Vom Weiler zur Festung
 
-- **Forschung** zeigt drei Zweige mit Voraussetzungen. Die Aufträge laufen im jeweiligen Gebäude. Ein Gebäude führt bis zu fünf Aufträge nacheinander aus. Verschiedene Gebäude arbeiten parallel.
+- **Forschung** zeigt drei Zweige mit Voraussetzungen. Die Aufträge laufen im jeweiligen Gebäude. Ein Gebäude führt bis zu 15 Aufträge nacheinander aus. Verschiedene Gebäude arbeiten parallel.
 - **Kanonenturm**. Baue Kaserne und Schmiede. Erforsche Stadtrecht in der Burg und Federstahl in der Schmiede. Baue die Universität und vergib in der Burg das Kronrecht. Erforsche in der Universität zuerst Schwarzpulver, danach Geschützguss. Wähle einen Wachturm und rüste ihn nach.
 - **Vorhof**. Nach Mauerwerk an der Universität kannst du an der Burg den Vorhof ausbauen. Er erhöht die Haltbarkeit und verdoppelt die Salve.
 - **Mauerbogen**. Tippe auf die beiden Enden, dann auf **Biegen** und auf die Mitte des gewünschten Bogens. Materialbedarf und Bauzeit richten sich nach den tatsächlichen Segmenten.

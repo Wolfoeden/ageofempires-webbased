@@ -32,7 +32,7 @@ export function clearGround(g,m){
  for(const ramp of ramps)for(let t=0;t<=20;t++)add({x:ramp.ax+(ramp.bx-ramp.ax)*t/20,z:ramp.az+(ramp.bz-ramp.az)*t/20},13)
  if(g.contest)for(const p of camps)add(p,32)
  for(const b of g.buildings.concat(g.rival?.buildings||[]))add(b,(radius[b.kind]||1)+.52)
- for(const b of g.trees)if(b.cut)add(b,.34)
+ for(const b of g.trees.concat(g.rival?.trees||[]))if(b.cut)add(b,.38)
  for(const [cell,list] of byCell){
    const t=m.trees[cell]
    for(let q=0;q<t.length;q+=4){
@@ -59,6 +59,7 @@ export function localTrees(g,m,p){
 export function stand(g,p){
  if(!p||!Number.isFinite(p.x)||!Number.isFinite(p.z)||!inside(p)||!woodland(p.x,p.z)||cleared(g,p))return
  if(g.buildings.concat(g.rival?.buildings||[]).some(b=>distance(p,b)<(radius[b.kind]||1)+.5))return
+ if(g.rival?.trees?.some(t=>t.cut&&distance(p,t)<.38))return
  const tree=g.trees.find(t=>distance(p,t)<.38)
  if(tree)return tree.cut?undefined:tree
  return {x:p.x,z:p.z,h:4,kind:'wood',id:g.next}

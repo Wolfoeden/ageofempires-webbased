@@ -1,3 +1,4 @@
+import {collect,expand} from './crowd.js'
 import {bridgeModel} from './bruecken.js'
 import {stronghold} from './burgen.js'
 import {fordMarkers} from './wege.js'
@@ -202,10 +203,15 @@ export function actors(g,cam,battle,hidden){
  const data=g.rival?{...g,folk:g.folk.concat(g.rival.folk),jobs:g.jobs.concat(g.rival.jobs),shots:g.shots.concat(g.rival.shots)}:battle?.units?.length?{...g,folk:g.folk.concat(battle.units.filter(u=>u.hp>0).map(u=>({
    x:(field.x-X)/U+u.x,z:(field.z-Z)/U+u.z,id:u.id+50000,enemy:u.team===1,kind:'knight',walk:g.time*8,thrust:battle.approach<=0,angle:(u.team?0:Math.PI)+(battle.approach<=0?(u.team?-1:1)*u.x*.064:0),path:u.move?[1]:[],timer:0
  })))}:g
- activity(live,data,{...s,w:150,h:150,scale:1,near:cam.d<89,hidden})
- const effects=cam.d<385?bustle(live,data,cam,hidden):null
+ const {detail,batches}=collect(g,cam,data.folk,cam.instanced)
+ const close={...data,folk:detail}
+ if(data.shots?.length>120)close.shots=data.shots.filter((o,i)=>i%Math.ceil(data.shots.length/120)===0)
+ activity(live,close,{...s,w:150,h:150,scale:1,near:cam.d<89,hidden})
+ const effects=cam.d<385?bustle(live,close,cam,hidden):null
+ if(!cam.instanced)expand(batches,live)
  if(g.wild)wildModels(live,g,cam)
  const result=toWorld(live)
+ if(cam.instanced)result.batches=batches
  result.effects=effects
  return result
 }

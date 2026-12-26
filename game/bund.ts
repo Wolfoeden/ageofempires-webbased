@@ -1,3 +1,5 @@
+import {encodeState,decodeState} from './room-state.js'
+import {decodeOrder,packView} from '../public/welt/packets.js'
 import {position,face,contestOrder,contestStep,perspective} from '../public/welt/contest.js'
 import samples from './plateau.js'
 import {serverTerrain} from './terrain.js'
@@ -22,12 +24,14 @@ export async function surface(g:Awaited<ReturnType<typeof fresh>>){
  return serverTerrain(g)
 }
 interface Seat {key:string,last:number,seen:string[],error:string}
-interface Packet {room:string,key:string,create?:boolean,contest?:boolean,token?:string,cmd?:{op:string,k?:string}}
+interface Packet {compact?:boolean,room:string,key:string,create?:boolean,contest?:boolean,token?:string,cmd?:{op:string,k?:string}}
 interface State {world?:Awaited<ReturnType<typeof fresh>>[],g:Awaited<ReturnType<typeof fresh>>,seats:Seat[],last:number}
 export async function guild(db:D1Database,q:Packet){
  const room='ff:friends:'+q.room
  const reply=(value:object,status=200)=>Response.json(value,{status,headers:{'Cache-Control':'no-store'}})
- if(q.cmd&&(!q.token||typeof q.token!=='string'||q.token.length>44||typeof q.cmd.op!=='string'||q.cmd.k!=null&&typeof q.cmd.k!=='string'||JSON.stringify(q.cmd).length>8192))return reply({error:'Ungültiger Befehl.'},400)
+ if(q.cmd&&(!q.token||typeof q.token!=='string'||q.token.length>44||typeof q.cmd.op!=='string'||q.cmd.k!=null&&typeof q.cmd.k!=='string'||JSON.stringify(q.cmd).length>60000))return reply({error:'Ungültiger Befehl.'},400)
+ const cmd=q.cmd&&decodeOrder(q.cmd)
+ if(q.cmd&&!cmd)return reply({error:'Ungültige Gruppe.'},400)
  if(q.create){
    const data:State={g:await fresh(),seats:[],last:Date.now()}
    if(q.contest===true){
@@ -39,7 +43,7 @@ export async function guild(db:D1Database,q:Packet){
  for(let attempt=0;attempt<7;attempt++){
    const row=await db.prepare('SELECT state,revision FROM duels WHERE room=?').bind(room).first<{state:string,revision:number}>()
    if(!row)return reply({error:'Dieser Link führt zu keinem gemeinsamen Reich.'},404)
-   const now=Date.now(),data:State=JSON.parse(row.state),{g:a,world}=data
+   const now=Date.now(),data:State=await decodeState(row.state),{g:a,world}=data
    if(!world)data.seats=data.seats.filter(s=>now-s.last<18000||s.key===q.key)
    let seat=data.seats.find(s=>s.key===q.key)
    if(!seat){
@@ -67,15 +71,18 @@ export async function guild(db:D1Database,q:Packet){
     apply()
    }
    data.last=now-elapsed+50*ticks
-   if(q.cmd&&q.token&&!seat.seen.includes(q.token)){
-     seat.error=realms?contestOrder(g,q.cmd):execute(g,q.cmd)
+   if(cmd&&q.token&&!seat.seen.includes(q.token)){
+     seat.error=realms?contestOrder(g,cmd):execute(g,cmd)
      seat.seen.push(q.token)
      if(seat.seen.length>25)seat.seen.shift()
    }
-   const state=JSON.stringify(data)
+   const state=await encodeState(data)
    if(state.length>1850000)return reply({error:'Das Reich ist zu groß für den gemeinsamen Speicher.'},409)
    const updated=await db.prepare('UPDATE duels SET state=?,revision=revision+1 WHERE room=? AND revision=?').bind(state,room,row.revision).run()
-   if(updated.meta.changes)return reply({v:row.revision+1,game:realms?perspective(g):g,online,issue:q.cmd?seat.error:''})
+   if(updated.meta.changes){
+    const game=realms?perspective(g):g
+    return reply({v:row.revision+1,game:q.compact===true?packView(game):game,online,issue:q.cmd?seat.error:''})
+   }
  }
  return reply({error:'Die Mitspieler geben gerade Befehle. Neuer Versuch folgt.'},503)
 }

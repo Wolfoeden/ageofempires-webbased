@@ -251,7 +251,24 @@ void main(){
    color=vec4(.137,.108,.073,particle.z*a);
  }
 }`
-export const programs=[[rockV,rockF],[skyV,skyF],[leafV,leafF],[natureV,natureF],[airV,airF]]
+const crowdV=vertex+`
+layout(location=0) in vec3 point;
+layout(location=1) in vec3 paint;
+layout(location=2) in vec3 position;
+layout(location=3) in vec3 pose;
+out vec3 tint;out float depth;
+void main(){
+ vec3 p=point;
+ p.xz=mat2(pose.y,-pose.x,pose.x,pose.y)*p.xz;
+ gl_Position=screen(position+p);
+ tint=mix(paint,vec3(1.,.79,.39),pose.z*.77);
+ depth=gl_Position.w;
+}`
+const crowdF=hdr+air+`
+in vec3 tint;in float depth;
+out vec4 color;
+void main(){color=vec4(mist(tint,vec3(0.),depth),1.);}`
+export const programs=[[rockV,rockF],[skyV,skyF],[leafV,leafF],[natureV,natureF],[airV,airF],[crowdV,crowdF]]
 function pipeline(gl,src){
  const p=gl.createProgram()
  src.forEach((s,i)=>{
@@ -275,7 +292,7 @@ function pipeline(gl,src){
  }
 }
 export function gpu(gl,g,assets){
- const [land,sky,canopy,detail,particles]=programs.map(s=>pipeline(gl,s))
+ const [land,sky,canopy,detail,particles,crowd]=programs.map(s=>pipeline(gl,s))
  const ext=gl.getExtension('EXT_texture_filter_anisotropic')
  ;['erde','krone','laube','fels'].forEach((key,i)=>{
    gl.activeTexture(gl.TEXTURE0+i)
@@ -323,6 +340,7 @@ export function gpu(gl,g,assets){
    bind(solid);gl.bufferData(gl.ARRAY_BUFFER,scene.subarray(0,length),gl.DYNAMIC_DRAW)
  }
  let terrainVersion=0,patches=[]
+ const uniforms=new Map(),poses=gl.createBuffer()
  const trails=gl.createBuffer(),town=gl.createBuffer(),folk=gl.createBuffer();let oldTown=null
  return function draw(c,time,lean,objects){
    c.shadeOrigin=objects?.[2]?.center
@@ -368,6 +386,21 @@ export function gpu(gl,g,assets){
        if(spans)for(let k=0;k<spans.length;k+=2)gl.drawArrays(gl.TRIANGLES,spans[k]/7,(spans[k+1]-spans[k])/7)
        else gl.drawArrays(gl.TRIANGLES,0,data.length/7)
      }
+   }
+   const batches=objects?.[1]?.batches
+   if(batches?.size){
+    crowd(c,time)
+    for(const [mesh,batch] of batches){
+     if(!uniforms.has(mesh)){
+      const buffer=gl.createBuffer();uniforms.set(mesh,buffer)
+      bind(buffer);gl.bufferData(gl.ARRAY_BUFFER,mesh,gl.STATIC_DRAW)
+     }
+     bind(uniforms.get(mesh));attr(0,3,7,0);attr(1,3,7,3)
+     bind(poses);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(batch),gl.DYNAMIC_DRAW)
+     attr(2,3,6,0,1);attr(3,3,6,3,1)
+     gl.drawArraysInstanced(gl.TRIANGLES,0,mesh.length/7,batch.length/6)
+    }
+    for(const i of [2,3]){gl.disableVertexAttribArray(i);gl.vertexAttribDivisor(i,0)}
    }
    const effects=objects?.[1]?.effects
    if(effects?.length){

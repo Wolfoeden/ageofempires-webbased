@@ -21,6 +21,7 @@ export function battleMarks(ctx,c,g,project,signal,ids){
    ctx.globalAlpha=1
   }
  }
+ if(g.folk.length+foes.length>350){ctx.restore();return}
  if(c.d>820){
   for(const u of g.folk)if(selected.has(u.id)){
    const [x,y,d]=point(u)

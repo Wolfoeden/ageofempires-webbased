@@ -422,3 +422,20 @@ progress{width:205px;height:6px;accent-color:var(--gold)}
  #hud:has(#orders:not([hidden])) #controls{top:55px;bottom:auto}
  #console #tray .stances button{font-size:15px}
 }
+
+/* Jobs and training use short, stable rows so a count change never
+   shifts the confirm button underneath a finger. */
+#console #tray .duty{display:flex;flex-wrap:wrap;gap:5px;margin:6px 0}
+#console #tray .duty button,#console #tray .alloc button,#console #tray .drill button{
+ min-height:42px;padding:7px 10px;font:500 14px/1.2 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+#console #tray .duty button{flex-direction:row;gap:7px}
+#console #tray .duty b{color:#ecc478}
+#console #tray .duty .on{background:#324b46;border-color:#e4be79;box-shadow:inset 0 -2px #e4be79}
+#console #tray .alloc,#console #tray .drill>div{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+#console #tray .drill{border-top:1px solid #d5af6a45;padding:10px 0}
+#console #tray .drill>div{grid-template-columns:1fr 1fr 1fr 1.65fr;margin-top:7px}
+#console #tray .drill>span{display:block;color:#ddc397;font:14px/1.45 system-ui,sans-serif}
+#console #tray .drill>strong{font:18px Georgia,serif}
+#console #tray .drill button:last-child,#console #tray .alloc button{background:#24483f;border-color:#8b9b76}
+#console #tray .alloc{margin:9px 0}
+#console #tray .stances{margin-top:8px}

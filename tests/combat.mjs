@@ -71,7 +71,7 @@ function field(n=2){
  assert(distance(guard,{x:0,z:0})<1)
  const bystander=unit(1,'worker',3)
  run(3)
- assert.equal(bystander.hp,bystander.maxHp)
+ assert.equal(bystander.hp,0) // Hostile workers are valid automatic targets.
  send('assault',[guard],{p:{x:31,z:0}})
  run(1)
  send('stop',[guard])

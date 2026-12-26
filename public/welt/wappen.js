@@ -14,6 +14,12 @@ const tower=path('M9 42 11 21 8 18V10H14V14H20V10H27V14H33V10H39V18L36 21 38 42Z
 const boat=path('M4 30Q24 36 44 28L36 39H12Z',oak)+line('M24 5V35M9 34H39',gold,2)+path('M21 7 8 27 21 25ZM27 9Q38 15 40 25L27 27Z',edge)+path('M28 12Q34 16 37 23L32 24Z',rust,'none')+line('M4 42q5-4 10 0t10 0t10 0t10 0','#82c2d0',2.4)
 const engine=path('M5 32H43V37H5ZM9 31 19 14H24L33 32Z',oak)+line('M8 31 36 10',dark,6)+line('M8 31 36 10',gold,3)+ring(37,9,6,steel)+ring(12,37,6,oak)+ring(36,37,6,oak)+ring(12,37,2,gold)+ring(36,37,2,gold)
 const icons={build:'<g transform="translate(48) scale(-1 1)">'+tool+'</g>'+tool,tech:pages,work:wheat,army:shield,travel:atlas,house,center:house,harbor:boat,battery:engine,field:wheat,tower,castle:tower,wall:tower,barracks:shield,forge:tool,range:shield,stable:house,monument:tower,wonder:tower,workshop:engine,church:house,academy:pages}
+icons.hospital=house+line('M24 24V38M17 31H31',rust,4)
+icons.mine=path('M3 42L7 24L19 7H33L45 31V42Z',steel)+path('M15 42V25H33V42',dark)+line('M12 42V23H36V42M9 22H39',oak,4)+line('M17 44L21 33M30 44L26 33',paper,2)
+icons.sawmill=house+ring(16,35,7,oak)+ring(30,35,7,oak)+ring(23,24,7,oak)+ring(23,24,3,gold)
+icons.depot=house+path('M12 30H23V42H12ZM25 30H36V42H25Z',oak)+line('M13 31L22 41M26 31L35 41',gold)
+icons.mill=house+line('M8 5L39 35M39 5L8 35',dark,5)+line('M8 5L39 35M39 5L8 35',paper,2)
+icons.stall=house+path('M5 15H39L44 25H2Z',rust)+line('M12 16L10 24M22 16V24M32 16L34 24',paper,4)
 icons.bridge=path('M4 35V19Q24 6 44 19V35H36C36 17 12 17 12 35Z',paper)+line('M4 18Q24 4 44 18M6 17V10M42 17V10M13 14V7M35 14V7M24 13V5',oak,2.4)+line('M4 37q5 3 10 0t10 0t10 0t10 0M12 42q5 3 10 0t10 0','#8fc7d5',2.4)
 icons.center=house+line('M21 7V2H32L28 5H21',gold,2)
 icons.castle='<g transform="translate(1 11) scale(.66)">'+tower+'</g><g transform="translate(17 11) scale(.66)">'+tower+'</g><g transform="translate(7 -2) scale(.72)">'+tower+'</g>'

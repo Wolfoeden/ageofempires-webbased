@@ -1,3 +1,4 @@
+import {index} from './sectors.js'
 // One persistent valley. A seat owns only its economy, queue and orders.
 // No fixed capital zone, territory ownership, match timer or victory tile.
 import {camps} from './wege.js'
@@ -25,7 +26,7 @@ export function position(g,others,roll=Math.random()){
 const kinds=['buildings','folk','jobs','boats','shots','trees','sites']
 function refresh(g){
  const r=g.rival,others=g.realms.filter(o=>o!==g)
- for(const key of kinds)r[key]=others.flatMap(o=>o[key])
+ for(const key of kinds)r[key]=others.length===1?others[0][key]:others.flatMap(o=>o[key])
  r.rev=g.rev
 }
 export function face(world){
@@ -47,17 +48,23 @@ export function contestOrder(g,c){
  if(['raid','withdraw'].includes(c.op))return 'In der freien Welt führst du dein Heer direkt auf der Karte.'
  return execute(g,c)
 }
-function impacts(g,world){
+function impacts(g,world,targets){
  g.shots=g.shots.filter(s=>{
   if(g.time-s.start<s.seconds)return true
-  for(const other of world)if(other!==g)for(const o of [...other.folk,...other.buildings,...other.boats]){
-   if(!o.hp)continue
-   const d=Math.hypot(s.tx-o.x,s.tz-o.z)
-   if(s.id!==o.id&&(!s.splash||d>s.splash))continue
-   let damage=s.damage*(s.id===o.id?1:1-.55*d/s.splash)
-   if(troops[o.kind]&&other.tech.mail)damage*=.75
-   if(o.kind==='knight'&&!s.pierce)damage*=.82
-   o.hp=Math.max(0,o.hp-damage);struck(other,o,s.from)
+  for(const other of world)if(other!==g){
+   if(!targets.has(other))targets.set(other,index(other.folk.concat(other.buildings,other.boats)))
+   const grid=targets.get(other)
+   const damageAt=(o,d)=>{
+    let damage=s.damage*(o.id===s.id?1:1-.55*Math.sqrt(d)/s.splash)
+    if(troops[o.kind]&&other.tech.mail)damage*=.75
+    if(o.kind==='knight'&&!s.pierce)damage*=.82
+    o.hp=Math.max(0,o.hp-damage);struck(other,o,s.from)
+   }
+   const direct=grid.ids.get(s.id)
+   if(direct?.hp)damageAt(direct,0)
+   if(s.splash)grid.around({x:s.tx,z:s.tz},s.splash,(o,d)=>{
+    if(o!==direct)damageAt(o,d)
+   })
   }
   return false
  })
@@ -74,7 +81,8 @@ function casualties(g){
 export function contestStep(world,dt){
  const a=world[0],rev=a.rev
  for(const g of world){advance(g,dt);protect(g)}
- for(const g of world)impacts(g,world)
+ const targets=new Map()
+ for(const g of world)if(g.shots.length)impacts(g,world,targets)
  a.interval=(a.interval||0)+dt
  if(a.interval>=.09999){
   a.turn=((a.turn||0)+1)%world.length
@@ -94,7 +102,7 @@ export function contestStep(world,dt){
 }
 export function perspective(g){
  refresh(g)
- const r=g.rival,enemy=o=>({...o,enemy:true,side:r.owner(o).contest.side,path:o.path?.length?[1]:[],target:null,assault:undefined,guardAt:undefined,pursuit:undefined,contact:undefined,assailant:undefined,refuse:undefined})
+ const r=g.rival,enemy=o=>({...o,enemy:true,side:r.owner(o).contest.side,path:o.path?.length?[1]:[],target:null,via:undefined,assault:undefined,guardAt:undefined,pursuit:undefined,contact:undefined,assailant:undefined,refuse:undefined})
  return {...g,rival:{buildings:r.buildings.map(b=>({...enemy(b),yard:!!r.owner(b).tech.yard})),sites:r.sites,folk:r.folk.map(enemy),boats:r.boats.map(o=>({...enemy(o),aboard:undefined,boarding:undefined,landing:undefined,line:undefined})),
    jobs:r.jobs.map(({kind,parts,total,done,id})=>({kind,parts,total,done,id})),trees:r.trees,shots:r.shots}}
 }

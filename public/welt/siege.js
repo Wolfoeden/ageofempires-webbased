@@ -1,3 +1,4 @@
+import {index,localIndex} from './sectors.js'
 import {troops,engine,notice} from './rules.js'
 import {distance,radius} from '../tal/world.js'
 import {route} from '../tal/sim.js'
@@ -76,11 +77,15 @@ function launch(g,u,o,damage,kind,splash=0){
 export function struck(g,u,from){
  u.flash=g.time
  if(from==null||u.enemy)return
- for(const v of g.folk||[]){
-  if(!combatant(v)||v.hp===0||(v!==u&&distance(v,u)>9))continue
-  if(v!==u&&v.respondBy>g.time)continue
-  v.assailant=from;v.respondBy=g.time+7
+ if(combatant(u)){
+  u.assailant=from;u.respondBy=g.time+7
+  // Fighters already engaged at the front handle their own opponent.
+  if(u.pursuit!=null||u.target!=null)return
  }
+ localIndex(g).around(u,9,v=>{
+  if(!combatant(v)||v.respondBy>g.time||v.pursuit!=null||v.target!=null)return
+  v.assailant=from;v.respondBy=g.time+7
+ })
 }
 function hit(g,u,damage,from){
  if(!u||!u.hp)return
@@ -91,6 +96,7 @@ function hit(g,u,damage,from){
  struck(g,u,from)
 }
 export function reach(g,u){
+ if(troops[u.kind]?.reach<=4)return troops[u.kind].reach
  const hill=highGround(g,u)?3:0
  if(stronghold(u))return 17+(u.citadel?5:0)+hill
  if(u.kind==='tower')return (u.cannon?24:g.tech.fletch?20:16)+hill
@@ -118,6 +124,9 @@ export function fire(g,list,p){
  return fired?'':error
 }
 const combatant=u=>troops[u.kind]?.damage>0
+const civilian=u=>u.kind==='worker'||u.kind==='monk'
+const wounded=u=>u.hp<u.maxHp
+const acquire=(grid,u,r,skip)=>grid.closest(u,r,combatant,skip)||grid.closest(u,r,civilian,skip)
 const xy=o=>({x:o.x,z:o.z})
 const extent=o=>o.kind==='camp'?2.8:radius[o.kind]||0
 const ready=u=>!u.setup&&(u.kind!=='treb'||u.deployed)
@@ -125,7 +134,7 @@ const armed=u=>combatant(u)&&ready(u)
 
 // All four commands operate strictly on the validated owned list supplied
 // by execute(). Never grow a selection by type, distance or home building.
-export function battleOrder(g,op,list,id,p,k){
+export function battleOrder(g,op,list,id,p,k,via){
  const army=list.filter(u=>u.kind!=='worker'&&!u.task&&!u.setup&&u.hp!==0)
  if(!army.length)return 'Wähle einsatzbereite Truppen.'
  if(op==='stop'){
@@ -144,17 +153,21 @@ export function battleOrder(g,op,list,id,p,k){
   const options=fighters.length>1&&combatant(focus)?
    foes.filter(v=>v.hp!==0&&combatant(v)&&Math.floor(v.id/1e7)===Math.floor(id/1e7)&&distance(v,focus)<=7):[focus]
   const load=new Map()
+  let cursor=0
   for(const u of fighters){
    let target=focus
    if(load.size&&options.length>1){
     let best=Infinity
-    for(const v of options){
+    // Bound the work even when thousands of troops share the same tile.
+    for(let i=0;i<Math.min(24,options.length);i++){
+     const v=options[(cursor+i)%options.length]
      const d=distance(u,v)
      if(u.deployed&&d>reach(g,u))continue
      const score=d+(load.get(v.id)||0)*4+(v===focus?0:1.75)
      if(score<best){best=score;target=v}
     }
    }
+   cursor=(cursor+17)%options.length
    const slot=load.get(target.id)||0
    load.set(target.id,slot+1)
    clearOrders(u);u.path=[];u.hunt=null;u.target=target.id;u.auto=true
@@ -174,12 +187,17 @@ export function battleOrder(g,op,list,id,p,k){
   for(const u of group){x+=u.x;z+=u.z;s+=Math.sin(u.angle||0);c+=Math.cos(u.angle||0)}
   p={x:x/group.length,z:z/group.length};angle=Math.atan2(s,c)
  }
- const slots=ranks(group,p,k,angle)
+ const stage=via?ranks(group,via,k):null
+ const facing=via?Math.atan2(p.x-via.x,p.z-via.z):angle
+ const slots=ranks(group,p,k,facing,!!via)
  let sent=0
  for(let i=0;i<group.length;i++){
-  const u=group[i],path=route(g,u,slots[i])
+  const u=group[i],first=stage&&route(g,u,stage[i])
+  if(stage&&!first)continue
+  const path=route(g,first?.at(-1)||u,slots[i])
   if(!path)continue
-  clearOrders(u);u.path=path;u.rev=g.rev;u.hunt=null
+  clearOrders(u);u.path=first?first.concat(path):path;u.rev=g.rev;u.hunt=null
+  if(first?.length)u.via=xy(first.at(-1))
   if(op==='assault'&&armed(u))u.assault=xy(path.at(-1)||slots[i])
   sent++
  }
@@ -190,6 +208,10 @@ export function battleOrder(g,op,list,id,p,k){
 // A guard returns to its post. An assault resumes its original slot after
 // combat. The pursuit radius is tied to first contact, not to a fleeing foe.
 function engage(g,u,byId,units,range){
+ if(u.via){
+  if(distance(u,u.via)>.1&&u.path.length&&!u.assailant)return null
+  delete u.via
+ }
  if(u.target!=null){
   const commanded=byId.get(u.target)
   if(commanded?.hp>0)return commanded
@@ -205,7 +227,10 @@ function engage(g,u,byId,units,range){
   (!(u.hold||u.deployed)||distance(u,offender)<=range+extent(offender))
  let foe=threat?offender:byId.get(u.pursuit)
  if(!threat&&(!foe?.hp||foe.id===skip||distance(post,foe)>radius+2||((u.hold||u.deployed)&&distance(u,foe)>range))){
-  foe=nearest(post,units(post),radius,skip)
+  // Stagger idle patrols in large armies. Incoming damage bypasses the stagger.
+  if(!u.guardAt&&!threat&&g.folk.length>500&&(Math.round(g.time*10)+u.id)%4)return null
+  foe=acquire(units,post,radius,skip)
+  if(!foe&&u.assault)foe=units.closest(post,radius,fort,skip)
  }
  if(foe){
   if(!u.guardAt)u.guardAt=xy(u)
@@ -245,30 +270,6 @@ function chase(g,u,o,size){
  u.repath=g.time+(distance(u,o)>40?2:.4)
 }
 
-// Index only military targets. The longest possible automatic range
-// (a deployed trebuchet on high ground) fits within one 48-unit cell.
-function sectors(foes){
- const units=foes.filter(combatant)
- if(units.length<64)return ()=>units
- const buckets=new Map(),nearby=new Map()
- const key=u=>Math.floor(u.x/48)+128*Math.floor(u.z/48)
- for(const u of units){
-  const k=key(u)
-  if(!buckets.has(k))buckets.set(k,[])
-  buckets.get(k).push(u)
- }
- return u=>{
-  const k=key(u)
-  if(nearby.has(k))return nearby.get(k)
-  const local=[]
-  for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++){
-   const group=buckets.get(k+i+j*128)
-   if(group)local.push(...group)
-  }
-  nearby.set(k,local)
-  return local
- }
-}
 function nearest(u,list,max=Infinity,skip=null){
  let target,limit=max*max
  for(const o of list)if(o.hp>0&&o.id!==skip){
@@ -298,11 +299,10 @@ export function fight(g,r,dt){
  const keep=g.buildings.find(o=>o.kind==='keep')
  const solids=g.buildings.filter(o=>fort(o)&&o.hp>0)
  const friends=g.folk.filter(o=>o.hp>0)
- const byId=new Map(r.foes.map(o=>[o.id,o]))
- const units=sectors(r.foes)
+ const units=index(r.foes),byId=units.ids
  for(const b of solids){
   if(b.kind==='wall'||b.cool>g.time)continue
-  const o=nearest(b,units(b),reach(g,b))||nearest(b,r.foes,reach(g,b))
+  const o=acquire(units,b,reach(g,b))||units.closest(b,reach(g,b),()=>true)
   if(!o)continue
   b.aim=Math.atan2(o.x-b.x,o.z-b.z)
   if(b.cannon)launch(g,b,o,78,'shell',4.3)
@@ -313,10 +313,12 @@ export function fight(g,r,dt){
  }
  for(const u of friends){
   const spec=troops[u.kind]
-  u.thrust=false;delete u.striking
+  if(!u.hp)continue
+  u.thrust=false;u.striking=null
   if(u.kind==='worker'||u.setup||u.kind==='treb'&&!u.deployed)continue
   if(u.kind==='monk'){
-   const v=nearest(u,friends.filter(o=>o.hp<o.maxHp&&o.hp>0),12)
+   if(u.cool>g.time)continue
+   const v=localIndex(g).closest(u,12,wounded)
    if(v&&!(u.cool>g.time)){
     v.hp=Math.min(v.maxHp,v.hp+(g.tech.mercy?34:17))
     v.healed=g.time;u.cool=g.time+1;u.angle=Math.atan2(v.x-u.x,v.z-u.z)
