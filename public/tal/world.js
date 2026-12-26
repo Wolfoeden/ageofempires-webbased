@@ -58,7 +58,7 @@ export function ground(g,x,z){
  return h
 }
 export const walkH=(g,x,z)=>!g.surface&&bridge(x,z)?deck(x):ground(g,x,z)
-export const radius={keep:7,house:2.22,church:2.6,mill:2.14,tower:1.75,field:3.64,well:1.05,wall:1,wood:1,stone:1.4,stall:1.4}
+export const radius={barracks:3.6,range:3.6,forge:3.25,stable:3.8,academy:4.15,workshop:4.1,keep:7,house:2.22,church:3.9,mill:2.14,tower:1.75,field:3.64,well:1.05,wall:1,wood:1,stone:1.4,stall:1.4}
 export function valley(){
  const g={version:1,next:1,time:0,stock:{food:240,wood:320,stone:225},buildings:[],folk:[],edits:[],trees:[],jobs:[],sites:[],rev:0}
  for(const [kind,x,z,a=0] of [
@@ -91,4 +91,5 @@ export function valley(){
  }
  return g
 }
+
 

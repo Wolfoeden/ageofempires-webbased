@@ -1,4 +1,5 @@
 const icons={
+ book:'<path d="M12 6Q7 3 2 4v15q5-1 10 2 5-3 10-2V4q-5-1-10 2v15M5 8l4 1m-4 3 4 1m6-4 4-1m-4 5 4-1"/>',
  wheat:'<path d="M3 21 17 7m-6 6Q3 13 6 6q6 2 5 7zm-4 4q-7 0-5-7 5 1 5 7zm4-4q7 1 7 6-7 3-7-6zm4-4q6 0 7 5-6 2-7-5zm0 0q-1-7 7-7 0 7-7 7Z"/>',
  rock:'<path d="m3 17 2-8 7-6 7 4 3 10-10 4Zm2-8 7 3 7-5m-7 5v9"/>',
  people:'<circle cx="9" cy="8" r="4"/><path d="M2 21v-2a7 6 0 0 1 14 0v2zM16 4a4 4 0 0 1 0 8m2 2q5 1 4 7h-3"/>',
@@ -42,4 +43,5 @@ export function hud(cam,name){
  $('altitude').textContent=Math.round(cam.top)+' m ü. M.'
  $('bar').textContent=w>999?(w/1000).toFixed(1).replace('.',',')+' km':w+' m'
 }
+
 

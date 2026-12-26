@@ -1,40 +1,50 @@
-import {found,attach,syncLandscape,assign,key,local,project,X,Z,U,field} from './realm.js'
-import {tools,names,plan,start,command,cancel,recruit,createClock,lookup} from '../tal/sim.js'
+import {found,attach,syncLandscape,key,local,project,X,Z,U,field} from './realm.js'
+import {tools,names,plan,createClock,lookup} from '../tal/sim.js'
 import {radius,distance} from '../tal/world.js'
 import {places} from './world.js'
 import {$} from './ui.js'
 import {campaign} from './war.js'
 
-const btn=(action,title,detail='',cls='',disabled=false)=>'<button data-action="'+action+'" class="'+cls+'" '+(disabled?'disabled':'')+'>'+title+(detail?'<em>'+detail+'</em>':'')+'</button>'
-const row=(...buttons)=>'<div class="row">'+buttons.join('')+'</div>'
-const res={wood:'Holz',food:'Nahrung',stone:'Stein'}
-const price=cost=>Object.entries(cost).map(([k,v])=>v+' '+res[k]).join(' · ')
+import {execute,clean,advance as evolve,price,goods as res,studies,engine,all} from './rules.js'
+import {scenarios,reach} from './siege.js'
+import {friends,makeRoom,roomURL,recent,room} from './friends.js'
+import {btn,row,desc,buildList,section,school,training,armyList,techTree,battles,company,pathFor} from './panels.js'
 const title=g=>{
  const n=g.buildings.filter(b=>b.kind!=='wall').length-10
  const ranks=['Weiler','Dorf','Marktflecken','Stadt','Residenz','Königreich']
  const i=Math.min(ranks.length-1,Math.floor(Math.sqrt(Math.max(0,n)/2)))
  return [ranks[i],i===ranks.length-1?'Dein Reich ist erblüht.':(2*(i+1)**2-n)+(2*(i+1)**2-n===1?' Bauwerk':' Bauwerke')+' bis zum Rang „'+ranks[i+1]+'“.']
 }
-const groupNames={work:'Bauern',army:'Ritter'}
-const formationNames={line:'Linie',block:'Block',wedge:'Keil'}
 
-export function kingdom(map,jump,touch){
+export async function kingdom(map,jump,touch){
  const tray=$('tray'),hint=$('hint'),marks=$('marks'),ctx=marks.getContext('2d')
- let g,saveWarning=false
+ let g,saveWarning=false,shared,tab=0,branch=0,mode='',bend=null,creating=false
  function note(text,ms=3300){
   clearTimeout(note.timer);hint.hidden=false;hint.textContent=text
   note.timer=setTimeout(()=>hint.hidden=true,ms)
  }
- try{
+ try{shared=await friends(()=>{update();touch()},note)}catch(e){
+   $('boot').querySelector('strong').textContent='Gemeinsames Reich'
+   $('message').textContent=e.message
+   $('retry').hidden=false
+   const home=document.createElement('a');home.textContent='Zum eigenen Dorf';home.href='/welt';$('boot').append(home)
+   throw e
+ }
+ if(shared)g=attach(shared.g,map)
+ else try{
   const data=JSON.parse(localStorage.getItem(key))
   if(data?.version===1&&Array.isArray(data.folk))g=attach(data,map)
  }catch{}
  if(!g){g=found(map);note('Deine Bauern ernten bereits. Wähle Bauen und lege ein drittes Feld an.',7500)}
+ clean(g)
+ places.front={x:X-10*U,z:Z-27*U,d:193,p:.9,a:0}
+ let lastEvent=g.event?.n||0
  function save(){
+  if(shared)return
   try{localStorage.setItem(key,JSON.stringify(g))}
   catch{if(!saveWarning){saveWarning=true;note('Speichern im Browser nicht möglich. Dein Fortschritt gilt nur für diese Sitzung.',7000)}}
  }
- const clock=createClock(g)
+ const clock=createClock(g,evolve)
  const pause=()=>{clock(0,false);save()}
  addEventListener('pagehide',pause)
  setInterval(()=>{if(!document.hidden)save()},6000)
@@ -42,12 +52,13 @@ export function kingdom(map,jump,touch){
  Object.assign($('switch'),{href:'/welt.html?frei=1',title:'Tal ohne Siedlung erkunden'})
  $('switch').setAttribute('aria-label',$('switch').title)
  let far=false,panel='',kind='',ids=[],formation='line',anchor=null,pointer=null,chosen=null,focus=null,rev=g.rev,lastUI=-1000
+ if(shared&&sessionStorage.getItem('ff:newRoom')===room){panel='friends';sessionStorage.removeItem('ff:newRoom')}
  const war=campaign({jump,note,btn,row,changed(active){
   if(active){reset();panel='war'}
   update();touch()
  }})
  function reset(){
-  panel='';kind='';anchor=null;pointer=null;chosen=null;ids=[];focus=null
+  panel='';kind='';anchor=null;pointer=null;chosen=null;ids=[];focus=null;mode='';bend=null
  }
  function close(){
   if(war.fighting){jump('field');return}
@@ -61,16 +72,33 @@ export function kingdom(map,jump,touch){
    const {x:a,z:b}=local(p)
    return {x:Math.round(a),z:Math.round(b)}
  }
- const order=()=>chosen?plan(g,kind,anchor||chosen,chosen):null
+ const order=()=>chosen?plan(g,kind,anchor||chosen,chosen,bend):null
+ function send(command,msg=''){
+   if(shared){shared.send(command,msg);return true}
+   const error=execute(g,command)
+   if(error)note(error)
+   else {save();if(msg)note(msg,1900)}
+   return !error
+ }
  const header=document.querySelector('header p')
  const set=(el,v)=>{if(el.textContent!==String(v))el.textContent=v}
  function update(){
   const [rank,next]=title(g)
-  set(header,rank+' · Tag '+(1+Math.floor(g.time/300)))
+  set(header,(g.tech.crown?'Kronland':g.tech.charter?'Stadtrecht':rank)+' · Tag '+(1+Math.floor(g.time/300)))
+  if(shared)$('company').lastChild.textContent=shared.online?shared.online+'/4 · Einladen':'Verbinde …'
+  $('combat').hidden=!g.raid
+  if(g.raid){
+   const keep=g.buildings.find(o=>o.kind==='keep')
+   set($('combat'),'Burg '+Math.ceil(keep.hp/keep.maxHp*100)+' % · '+g.raid.foes.length+' Gegner · '+Math.max(0,300-Math.floor(g.raid.elapsed))+' s')
+  }
+  if(focus)focus=lookup(g,focus.id)||focus
+  if(panel==='army')ids=ids.filter(id=>g.folk.some(o=>o.id===id&&o.hp!==0))
+  if(war.fighting)$('company').disabled=true
+  else $('company').disabled=false
   for(const k in res)set($(k),g.stock[k])
   set($('folk'),g.folk.length)
   for(const el of $('dock').children){
-    el.classList.toggle('on',panel===el.dataset.action)
+    el.classList.toggle('on',(panel==='sortie'?'war':panel)===el.dataset.action)
     el.disabled=war.fighting&&el.dataset.action!=='war'
   }
   tray.hidden=!panel
@@ -79,29 +107,43 @@ export function kingdom(map,jump,touch){
   if(panel==='build'){
    if(!kind){
     heading='Bauplatz wählen'
-    body='<p>'+next+'</p>'+row(...['field','house','tower','wall'].map(k=>btn('place-'+k,tools[k].name,price(tools[k].cost)+(k==='wall'?' / Stück':''))))
-    body+=row(...['level','raise','cut','clear'].map(k=>btn('place-'+k,tools[k].name)))
+    body=desc(next)+buildList(g,tab)
     for(const job of g.jobs)body+=row(btn('undo-'+job.id,names[job.kind]+' · '+Math.floor(100*job.done/job.total)+' %','Abbrechen und Material zurückholen'))
    }else{
     heading=names[kind]
     const job=order()
     body='<p>'+(job?.error||(job?(price(job.cost)||'Bauern beauftragen')+' · Tippe zum Versetzen erneut.':kind==='wall'?(anchor?'Endpunkt wählen.':'Startpunkt wählen. Zwei Punkte ergeben eine gerade Mauer.'):kind==='clear'?'Tippe auf einen Baum. Du erhältst 32 Holz.':kind==='level'?'Das Gelände wird an die Höhe der Mitte angepasst.':'Freie Fläche im Baugebiet antippen.'))+'</p>'
+    if(job&&kind==='wall'){
+      if(mode==='bend')body=desc(job.error||'Wähle die Mitte des Bogens. '+price(job.cost))
+      body+=row(btn('bend','Biegen','',mode==='bend'?'on':''),btn('straight','Gerade','',!bend&&mode!=='bend'?'on':''))
+    }
     body+=row(btn('back','Zurück'),...(anchor?[btn('restart','Neu ansetzen')]:[]),...(job?[btn('confirm','Auftrag geben','','primary',!!job.error)]:[]))
    }
   }else if(panel==='work'||panel==='army'){
-   heading=ids.length+' '+groupNames[panel]
+   heading=panel==='work'?ids.length+' Bauern':ids.length===1?names[g.folk.find(u=>u.id===ids[0]).kind]:ids.length+' im Heer'
    if(panel==='work'){
      const units=g.folk.filter(u=>ids.includes(u.id))
      const count=k=>units.filter(u=>lookup(g,u.job)?.kind===k).length
-     body='<p>Wähle eine Arbeit oder tippe direkt auf das Ziel.</p>'+row(...['food','wood','stone'].map(k=>btn('assign-'+k,res[k],count(k==='food'?'field':k)+' zugeteilt')),btn('new-worker','Bauer +','35 Nahrung'))
+     body='<p>Wähle eine Arbeit oder tippe direkt auf das Ziel.</p>'+row(...['food','wood','stone'].map(k=>btn('assign-'+k,res[k],count(k==='food'?'field':k)+' zugeteilt')),btn('farmer','Bauer +','35 Nahrung'))
    }else{
-     body='<p>Formation wählen und auf das Marschziel tippen.</p>'+row(...Object.entries(formationNames).map(([k,v])=>btn('form-'+k,v,'',k===formation?'on':'')),btn('new-knight','Ritter +','65 Nahrung · 10 Stein'))
+     body=armyList(g,ids,formation)
+     if(mode==='aim')body=desc('Tippe auf das Ziel im goldenen Kreis.')+row(btn('disarm','Abbrechen'))
    }
   }else if(panel==='detail'){
-    heading=names[focus.kind]
-    if(focus.kind==='keep')body='<p>'+next+'</p>'+row(btn('new-worker','Bauer +','35 Nahrung'),btn('new-knight','Ritter +','65 Nahrung · 10 Stein'))
-    else if(['field','wood','stone'].includes(focus.kind))body='<p>'+g.folk.filter(u=>u.job===focus.id).length+' Bauern zugeteilt</p>'+row(btn('gather','Bauer zuweisen'))
-    else body='<p>'+({house:'Beim Einzug erhältst du einen weiteren Bauern.',tower:'Wachturm der Talgarde',wall:'Mauerabschnitt',well:'Wasser für dein Dorf',stall:'Hier liefern die Bauern ihre Ernte ab.',mill:'Windmühle des Flusstals'}[focus.kind]||'')+'</p>'+row(btn('build','Weiterbauen'))
+    heading=focus.cannon?'Kanonenturm':names[focus.kind]
+    if(mode==='rally')body=desc('Tippe auf den neuen Sammelpunkt.')+row(btn('disarm','Abbrechen'))
+    else if(['field','wood','stone'].includes(focus.kind))body=desc(g.folk.filter(u=>u.job===focus.id).length+' Bauern zugeteilt')+row(btn('gather','Bauer zuweisen'))
+    else body=school(g,focus)||desc(({house:'Beim Bau ist ein Bauer eingezogen.',wall:'Blockiert den Weg der Angreifer.',well:'Wasser für dein Dorf'})[focus.kind]||'')+row(btn('build','Weiterbauen'))
+  }else if(panel==='tech'){
+   heading='Forschung';body=techTree(g,branch)
+  }else if(panel==='train'){
+   heading='Ausbildung';body=training(g)
+  }else if(panel==='sortie'){
+   heading=g.raid?scenarios[g.raid.kind].name:'Feldzüge · '+g.victories+' Siege'
+   body=battles(g,shared)
+  }else if(panel==='friends'){
+   heading=shared?'Gemeinsames Reich · '+shared.online+'/4':'Zusammen spielen'
+   body=creating?desc('Das Reich wird gegründet …'):company(shared)
   }else if(panel==='travel'){
    heading='Das Flusstal'
    body=row(...['all','bend','lake','high','forest','shore'].map(k=>btn('go-'+k,places[k].label)))
@@ -109,74 +151,105 @@ export function kingdom(map,jump,touch){
    const content=war.content()
    heading=content.heading;body=content.body
   }
+  tray.dataset.panel=panel
   const html='<h3>'+heading+'</h3>'+body+(war.fighting?'':btn('close','×'))
   if(tray.dataset.last!==html||!tray.firstChild){
-    const sc=tray.querySelector('.rank')?.scrollTop||0
+    const sc=tray.querySelector('.rank')?.scrollTop||0,scroll=tray.scrollTop
     const expanded=tray.querySelector('details')?.open
-    tray.innerHTML=html;tray.dataset.last=html
+    tray.innerHTML=html;tray.dataset.last=html;tray.scrollTop=scroll
     if(expanded&&tray.querySelector('details'))tray.querySelector('details').open=true
     const list=tray.querySelector('.rank');if(list)list.scrollTop=sc
   }
  }
  function advance(t){
-  clock(t,true)
+  if(shared)shared.animate(t);else clock(t,true)
   if(g.rev!==rev){
    const b=g.buildings.at(-1)
    rev=g.rev;syncLandscape(g,map);save();touch()
    const k=g.finished||b.kind
-   note(({raise:'Gelände angehoben.',cut:'Boden abgetragen.',clear:'Baum gefällt. 32 Holz erhalten.',level:'Fläche geebnet.'})[k]||names[k]+' fertig.'+(k==='house'?' Ein Bauer ist eingezogen.':''))
+   if(!all[k]&&k!=='breach')note(({raise:'Gelände angehoben.',cut:'Boden abgetragen.',clear:'Baum gefällt. 32 Holz erhalten.',level:'Fläche geebnet.'})[k]||names[k]+' fertig.'+(k==='house'?' Ein Bauer ist eingezogen.':''))
   }
+  if(g.event&&lastEvent!==g.event.n){lastEvent=g.event.n;note(g.event.msg);save()}
   if(t-lastUI>240){lastUI=t;update()}
  }
- $('realm').onclick=e=>{
+ $('realm').onclick=async e=>{
   const action=e.target.closest('button')?.dataset.action
   if(!action)return
   hint.hidden=true
-  const [a,k]=action.split('-')
+  let [a,k]=action.split('-')
+  if(a==='war'&&e.target.closest('#dock'))a='sortie'
   if(a==='crown'){war.send(action.slice(6));return}
   if(war.fighting){jump('field');return}
   if(a==='close'){close();return}
   if(a!=='war')war.hide()
   if(a==='home'||a==='go'){reset();jump(a==='home'?'home':k)}
-  if(['build','work','army','travel','war'].includes(a)){
-   const same=a===panel&&!kind
+  if(['build','work','army','travel','war','tech','train','sortie','friends'].includes(a)){
+   const same=a===panel&&!kind&&(e.target.closest('#dock')||a==='friends')
    reset()
    if(!same){
      panel=a
      if(a==='work')select(workers())
-     if(a==='army')select(g.folk.filter(o=>o.kind==='knight'))
+     if(a==='army')select(g.folk.filter(o=>o.kind!=='worker'&&o.hp!==0))
      if(a==='war')war.open()
      if((a==='build'||a==='work'||a==='army')&&far)jump('home')
    }else war.hide()
   }
-  if(a==='place'){kind=k;pointer=null;chosen=null;anchor=null}
-  if(a==='undo')cancel(g,+k)
-  if(a==='back'||a==='restart'){if(a==='back')kind='';anchor=pointer=chosen=null}
+  if(a==='place'||a==='construct'){
+   reset()
+   const req=tools[k].req
+   if(req&&!g.tech[req]){panel='tech';branch=pathFor(req);note('Zuerst '+studies[req].name+' erforschen.')}
+   else {panel='build';kind=k;tab=section(k);if(far)jump('home')}
+  }
+  if(a==='tab')tab=+k
+  if(a==='branch')branch=+k
+  if(a==='find'){reset();panel='tech';branch=pathFor(k);note('Zuerst '+studies[k].name+' erforschen.')}
+  if(a==='inspect'){
+    reset();focus=lookup(g,+k)
+    if(focus){
+      panel='detail'
+      places.inspect={x:X+focus.x*U,z:Z+focus.z*U+12,d:107,a:.17,p:.79};jump('inspect')
+    }
+  }
+  if(a==='order')send({op:'queue',id:focus.id,k},all[k].name+' in Auftrag gegeben.')
+  if(a==='refund')send({op:'refund',id:+k},'Auftrag erstattet.')
+  if(a==='farmer')send({op:'queue',id:g.buildings.find(o=>o.kind==='keep').id,k:'worker'},'Bauer wird ausgebildet.')
+  if(a==='trade')send({op:'trade',k},'Handel abgeschlossen.')
+  if(a==='rally'||a==='aim')mode=a
+  if(a==='disarm')mode=''
+  if(a==='deploy'||a==='pack')send({op:'deploy',on:a==='deploy',ids},a==='deploy'?'Aufbau läuft.':'Abbau läuft.')
+  if(a==='select')select(g.folk.filter(o=>o.kind!=='worker'&&o.hp!==0&&(k==='all'||o.kind===k)))
+  if(a==='undo')send({op:'cancel',id:+k})
+  if(a==='back'||a==='restart'){if(a==='back')kind='';anchor=pointer=chosen=bend=null;mode=''}
+  if(a==='bend')mode='bend'
+  if(a==='straight'){bend=null;mode=''}
   if(a==='confirm'&&chosen){
-   const error=start(g,order(),ids)
-   if(error)note(error)
-   else {note('Bauauftrag erteilt.');reset()}
+   if(send({op:'build',k:kind,p:anchor||chosen,b:chosen,bend,ids},'Bauauftrag erteilt.'))reset()
   }
   if(a==='form')formation=k
-  if(a==='new'){
-    const error=recruit(g,k)
-    if(error)note(error)
-    else {reset();panel=k==='worker'?'work':'army';ids=[g.folk.at(-1).id];note(k==='worker'?'Wähle die Aufgabe für deinen neuen Bauern.':'Ritter vor der Burg bereit.')}
+  if(a==='assign'&&send({op:'assign',ids,k},'Arbeit zugewiesen.'))reset()
+  if(a==='gather'&&send({op:'gather',id:focus.id},'Bauer unterwegs.'))reset()
+  if(a==='raid'&&send({op:'raid',k})){reset();jump('front')}
+  if(a==='front'){reset();jump('front')}
+  if(a==='withdraw'){send({op:'withdraw'});reset();jump('home')}
+  if(a==='copy'){
+   try{await navigator.clipboard.writeText(roomURL(room));note('Einladungslink kopiert.')}
+   catch{$('invite').select();note('Markierten Link kopieren.')}
   }
-  if(a==='assign'){
-    const n=assign(g,ids,k);note(n?n+' Bauern sammeln '+res[k]+'.':'Kein freier Bauer oder keine erreichbare Quelle.')
-    if(n)reset()
-  }
-  if(a==='gather'){
-    const unit=workers().sort((a,b)=>Number(!!a.job)-Number(!!b.job)||distance(a,focus)-distance(b,focus))[0]
-    if(unit&&command(g,[unit.id],focus,focus)){note('Bauer unterwegs.');reset()}
-    else note('Kein freier Bauer kann das Ziel erreichen.')
+  if(a==='resume'&&recent())location.assign(roomURL(recent()))
+  if(a==='leave')location.assign('/welt')
+  if(a==='create'&&!creating){
+   creating=true;update();save()
+   try{await makeRoom()}catch(e){creating=false;note(e.message)}
   }
   update();save();touch()
  }
  function click(c,x,y,shift){
    if(war.fighting)return true
    const pt=target(c,x,y)
+   if(mode==='aim'||mode==='rally'){
+    if(pt&&send(mode==='aim'?{op:'fire',ids,p:pt}:{op:'rally',id:focus.id,p:pt},mode==='aim'?'Feuer!':'Sammelpunkt gesetzt.'))mode=''
+    update();return true
+   }
    if(kind){
     if(!pt||Math.max(Math.abs(pt.x),Math.abs(pt.z))>66||c.d>820){note('Dein Baugebiet liegt rund um die Burg.');jump('home');return true}
     if(kind==='clear'){
@@ -187,7 +260,8 @@ export function kingdom(map,jump,touch){
      if(tree&&tree.dist<35){pt.x=tree.o.x;pt.z=tree.o.z}
     }
     pointer=pt
-    if(kind==='wall'&&!anchor)anchor=pt
+    if(mode==='bend'){bend=pt;mode=''}
+    else if(kind==='wall'&&!anchor)anchor=pt
     else chosen=pt
     update();return true
    }
@@ -205,7 +279,11 @@ export function kingdom(map,jump,touch){
     }
     return best
    }
-   const u=pick(g.folk,()=>1,13)
+   if(panel==='army'&&g.raid){
+    const foe=pick(g.raid.foes,o=>o.kind==='camp'?3:1,20)
+    if(foe){send({op:'attack',ids,id:foe.id},'Angriff!');return true}
+   }
+   const u=pick(g.folk.filter(o=>o.hp!==0),()=>1,13)
    if(u){
      if(u.task){reset();panel='build'}
      else {
@@ -215,12 +293,10 @@ export function kingdom(map,jump,touch){
        ids=group?(old.includes(u.id)?old.filter(i=>i!==u.id):old.concat(u.id)):[u.id]
      }
    }else{
-     const obj=pick(g.buildings,o=>({keep:4,house:2,tower:4,mill:2}[o.kind]||0),9)||pick(g.sites,()=>.6,11)||pick(g.trees,o=>o.h*.45,12)
-     if(ids.length){
+     const obj=pick(g.buildings,o=>({keep:4,house:2,tower:4,mill:2,academy:3,forge:2,stable:2,workshop:2,barracks:2,church:4,range:1}[o.kind]||0),9)||pick(g.sites,()=>.6,11)||pick(g.trees,o=>o.h*.45,12)
+     if(ids.length&&(!obj||!Object.values(all).some(t=>t.at===obj.kind))){
       const site=panel==='work'&&['field','wood','stone'].includes(obj?.kind)?obj:null
-      const n=command(g,ids,pt,site,formation)
-      if(n){note(site?'Arbeit zugewiesen.':'Unterwegs.',1250);save()}
-      else note('Ziel nicht erreichbar.')
+      send({op:'move',ids,p:pt,k:formation,id:site?.id},site?'Arbeit zugewiesen.':'Unterwegs.')
      }else if(obj){
        reset();focus=obj;panel='detail'
      }else{
@@ -259,6 +335,18 @@ export function kingdom(map,jump,touch){
      ctx.fillStyle=u.team?'#ff8b79':'#8bd6ff';ctx.fillRect(x-8,y+1,16*u.hp/100,2)
     }
    }
+   for(const u of g.folk)if(ids.includes(u.id)&&engine(u.kind))ring(u,reach(g,u),'#ffdf82')
+   if(focus?.kind==='tower')ring(focus,reach(g,focus),'#ffdf82')
+   if(focus?.rally){line([focus,focus.rally],'#ffea94',2);ring(focus.rally,.86,'#fff')}
+   for(const u of [...g.buildings,...g.folk,...(g.raid?.foes||[])]){
+    if(u.hp==null&&!u.setup&&!g.queue.some(q=>q.at===u.id))continue
+    const [x,y,z]=project(c,g,u,({tower:10,keep:15,camp:9,church:12,treb:6}[u.kind]|| (radius[u.kind]?7:2.6)))
+    if(z<=0)continue
+    const q=g.queue.find(q=>q.at===u.id)
+    ctx.fillStyle='#192124';ctx.fillRect(x-14,y,28,5)
+    ctx.fillStyle=q||u.setup?'#ffcd75':u.enemy?'#ff897a':'#83d3b1'
+    ctx.fillRect(x-13,y+1,26*(q?1-q.left/all[q.k].seconds:u.setup?1-u.setup/(u.kind==='treb'?3.5:1.75):u.hp/u.maxHp),3)
+   }
    if(!kind)return
    const p=chosen||pointer
    for(let i=-65;i<=65;i+=5)for(let k=0;k<2;k++){
@@ -267,14 +355,18 @@ export function kingdom(map,jump,touch){
    }
    if(anchor)ring(anchor,.9,'#ffec92')
    if(!p)return
-   const job=plan(g,kind,anchor||p,p)
+   const job=plan(g,kind,anchor||p,p,bend)
    const color=job.error?'#ff6957':'#9affc4'
    if(['raise','cut','level'].includes(kind))ring(p,4.7,color)
-   if(kind==='wall'&&anchor)line([anchor,p],color,4)
+   if(kind==='wall'&&anchor)line([anchor,...job.parts,p],color,5)
    for(const b of job.parts)line(square(b,kind==='wall'?.56:radius[kind]||1.7),color,1.7,color+'5c')
  }
  return {g,advance,overlay,pause,click,hover,close,get battle(){return war.battle}}
 }
+
+
+
+
 
 
 

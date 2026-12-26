@@ -26,7 +26,7 @@ const reveal=()=>{
 }
 function fail(err){
  console.error(err);$('boot').hidden=false;$('boot').classList.remove('done')
- $('message').textContent='Das Tal konnte nicht geladen werden.'
+ if(!$('boot').querySelector('a'))$('message').textContent='Das Tal konnte nicht geladen werden.'
  $('retry').hidden=false
 }
 $('retry').onclick=()=>location.reload()
@@ -100,7 +100,7 @@ async function start(){
  if(!free){
    places.home=home;places.field=field;name='home'
    pose={...home};goal={...home}
-   play=kingdom(g,jump,touch)
+   play=await kingdom(g,jump,touch)
    $('mode').textContent=renderMode+' · 9,216 × 6,144 km · Falkenfurt'
    setInterval(()=>{if(now()-last>85)tick()},96)
  }else document.querySelectorAll('.playHelp').forEach(el=>el.hidden=true)
@@ -322,6 +322,8 @@ function bind(){
  document.addEventListener('visibilitychange',()=>{if(!document.hidden){last=0;touch()}else play?.pause()})
 }
 start().catch(fail)
+
+
 
 
 

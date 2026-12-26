@@ -208,11 +208,12 @@ export function buildModel(m,g,b){
  const {x,z,kind,a}=b,y=ground(g,x,z)
  m.at(x,y,z,a)
  const r=rng(754321*b.id)
- if(kind==='keep')castle(m)
+ if(kind==='keep'){castle(m);if(g.tech?.yard)forecourt(m)}
+ if(['barracks','forge','range','academy','workshop','stable'].includes(kind))guildHouse(m,b)
  if(kind==='mill')mill(m)
  if(kind==='house'||kind==='church')cottage(m,b,r)
  if(kind==='field')field(m,b,r,g)
- if(kind==='tower')drum(m,0,-.15,0,1.55,6.15,true)
+ if(kind==='tower')drum(m,0,-.15,0,1.55,6.15,!b.cannon)
  if(kind==='wall'){
    const {w}=b
    wall(m,0,0,0,w+.14,2.37)
@@ -235,3 +236,118 @@ export function buildings(g){
  for(const b of g.buildings)buildModel(m,g,b)
  return m
 }
+
+// Workshops share the valley's timber framing and masonry, with a different
+// silhouette and working equipment for each site.
+function guildHouse(m,b){
+ const k=b.kind,school=k==='academy',hall=k==='barracks',smith=k==='forge',shop=k==='workshop',stable=k==='stable'
+ const col=school?slate:hall?red:stable?tiles[1]:shop?tiles[4]:tiles[0]
+ if(k==='range'){
+  for(let i=-1;i<2;i++){
+   const x=i*2
+   m.box(x,-.3,-1.7,.15,2,.19,oak)
+   for(let j=0;j<4;j++){
+    const rr=.81-j*.2,z=-1.52+j*.05
+    for(let n=0;n<16;n++){
+     const a=n*PI/8,c=a+PI/8
+     m.tri(m.p(x,1.42,z),m.p(x+rr*cos(a),1.42+rr*sin(a),z),m.p(x+rr*cos(c),1.42+rr*sin(c),z),j%2?red:cream)
+    }
+   }
+   for(const s of [-1,1])m.beam([x,1.31,-1.51],[x+s*.21,1.46,0],.027,oak)
+   m.box(x,.02,1.8,1.65,.08,.23,cream)
+  }
+  m.box(0,-.8,-2.14,6.65,3.54,.46,oak)
+  roof(m,0,2.7,-2.14,7,.68,1.22,slate)
+  for(const s of [-1,1]){
+    m.box(s*3,-.25,-2,.15,4.35,.15,dark)
+    m.box(s*3.3,3.45,-2,.69,.58,.04,blue)
+  }
+  return
+ }
+ const w=shop?6:school?6.25:4.7,h=school?5:shop?3.7:3,d=4
+ m.box(0,-1.9,-.6,w+.25,2.46,d+.18,ash)
+ m.box(0,.52,-.6,w,h-.52,d,school?stone:cream)
+ for(const i of [-1,1]){
+  m.box(i*(w/2-.04),.51,1.42,.21,h-.5,.2,oak)
+  m.box(i*(w/2-.04),.51,-2.6,.21,h-.5,.2,oak)
+  m.box(i*w/2,.66,-.6,.15,h-.66,.16,dark)
+  for(const z of [-1.6,.43])m.box(i*(w/2),1.25,z,.15,1.02,.58,black)
+  m.beam([i*(w/2),.6,1.52],[i*1.04,h-.23,1.52],.108,oak)
+  if(!shop&&!stable)windowPane(m,i*(w/2-.74),1.34,1.49)
+ }
+ m.box(0,h-.33,-.6,w+.23,.23,d+.25,dark)
+ m.box(0,h-.14,-.6,w,2.15,d,cream,0)
+ roof(m,0,h-.15,-.6,w+.66,2.61,d+.69,col)
+ if(school){
+   for(const i of [-1,1]){
+    drum(m,3.01*i,0,-1.81,.9,5.6)
+    windowPane(m,i*1.78,3.15,1.5,.65,1.15)
+    for(const j of [1,2])m.tube(i*j*.95,0,2.21,.2,3.15,.2,8,chalk)
+   }
+   m.box(0,3.02,2.03,4.75,.28,1.82,chalk)
+   m.box(0,3.27,2.03,4.63,1.04,1.82,slate,.1)
+   for(let i=0;i<4;i++)m.box(0,i*.16,3-i*.24,4.45,.16,.53,stone)
+   m.tube(0,6.68,-.6,.88,1.39,.88,8,stone);spire(m,0,8,-.6,1.22,2.54,slate)
+   door(m,0,.4,1.48,1.62,2.4)
+ }else if(shop||stable){
+   for(const i of [-1,1]){
+     door(m,i*w*.228,.04,1.5,w*.38,h-.48,true)
+     m.box(i*w*.46,0,2.67,.17,2.42,.17,oak)
+     m.box(i*w*.23,.02,2.67,w*.39,.95,.18,oak)
+     m.beam([i*w*.045,.15,2.78],[i*w*.414,.84,2.78],.065,cream)
+     if(stable){
+      m.box(i*1.22,1.06,2.2,.54,.87,.61,i>0?oak:ash,.47,0,.55)
+      m.box(i*1.22,1.72,2.96,.5,.5,.9,i>0?oak:ash)
+      m.box(i*1.22,1.7,3.4,.51,.22,.21,dark)
+      for(const s of [-1,1])m.box(i*1.22+s*.18,2.16,2.71,.12,.32,.14,oak,.04)
+     }else{
+       m.beam([i*1.7,1.75,2.2],[i*1.7,1.75,2.48],.7,oak,12)
+       m.beam([i*1.7,1.75,2.48],[i*1.7,1.75,2.57],.31,iron,10)
+       m.beam([i*2.7,0,3],[i*.85,4,1.7],.15,oak)
+     }
+   }
+   m.box(0,2.36,2.02,w+.42,.21,1.94,col)
+   if(shop){
+    m.beam([-2.8,0,-1.8],[-2.8,8.2,-1.8],.23,dark)
+    m.beam([-3,8.1,-1.8],[-2.8,8.1,3],.24,oak)
+    m.beam([-2.8,6,-1.8],[-2.8,8,1.8],.14,oak)
+    m.beam([-2.8,8,2.86],[-2.8,4.1,2.86],.045,dark)
+    m.box(-2.8,3.6,2.86,.68,.59,.65,iron)
+   }
+ }else{
+  door(m,0,-.04,1.51,1.54,2.43)
+  if(smith){
+    m.box(1.69,.06,.33,1.39,6.46,1.36,ash,.81)
+    m.box(1.69,6.47,.33,1.2,.25,1.15,brick)
+    m.box(1.69,0,2.04,1.25,.84,1.1,ash)
+    m.box(1.69,.79,2,.81,.21,.76,red)
+    for(let i=-1;i<=1;i++)m.tube(1.69+i*.24,.94,2,.18,i===0?.73:.51,.01,6,gilt)
+    m.tube(-1.6,0,2.65,.41,.8,.42,8,oak)
+    m.box(-1.6,.8,2.65,.76,.44,.51,iron,1.34)
+  }else{
+    for(const s of [-1,1]){
+     m.tube(s*2.35,-.3,2.65,.14,5.29,.14,8,oak)
+     m.box(s*2.35,3.04,2.81,.88,1.85,.052,blue)
+     m.box(s*2.35,3.84,2.86,.84,.098,.052,gilt)
+     for(let i=0;i<4;i++)m.beam([s*(1+i*.36),0,2.41],[s*(1+i*.47),2.95,2.14],.053,oak)
+     m.box(s*1.8,1.08,2.55,2.1,.16,.19,dark)
+    }
+   }
+ }
+}
+function forecourt(m){
+ const {x,y,z}=m
+ for(const s of [-1,1]){
+  m.at(x+s*4.25,y,z+6.53,PI/2);wall(m,0,0,0,4.55,1.65)
+  m.at(x,y,z);wall(m,s*2.83,0,8.57,2.97,1.78)
+  drum(m,s*4.25,.02,8.52,.83,3,false)
+  m.box(s*1.39,0,8.5,.41,2.87,.95,ash)
+  m.box(s*2.45,.65,9.12,.52,1.23,.09,blue)
+ }
+ m.box(0,2.51,8.52,3.2,.59,1.09,stone)
+ roof(m,0,3,8.52,3.91,.96,1.54,slate)
+ m.box(0,-.07,6.72,7.77,.12,3.71,ash)
+}
+
+
+

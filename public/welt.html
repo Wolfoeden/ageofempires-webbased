@@ -28,12 +28,15 @@
    <span title="Stein" data-icon="rock"><b id="stone"></b></span>
    <span title="Bevölkerung" data-icon="people"><b id="folk"></b></span>
   </div>
+  <button id="company" data-action="friends" data-icon="people">Zusammen spielen</button>
+  <button id="combat" data-action="sortie" hidden></button>
   <output id="hint" hidden></output>
   <div id="console">
    <section id="tray" hidden></section>
    <nav id="dock" aria-label="Reich">
     <button data-icon="fort" data-action="home">Heimat</button>
     <button data-icon="hammer" data-action="build">Bauen</button>
+    <button data-icon="book" data-action="tech">Forschung</button>
     <button data-icon="wheat" data-action="work">Bauern</button>
     <button data-icon="shield" data-action="army">Heer</button>
     <button data-icon="swords" data-action="war">Feldzug</button>
@@ -73,7 +76,9 @@
  <form method="dialog"><button data-icon="x" aria-label="Schließen"></button></form>
  <small>Falkenfurt</small><h2>Das Flusstal erkunden</h2>
  <dl>
- <dt class="playHelp">Dein Reich</dt><dd class="playHelp">Wähle eine Figur oder eine Gruppe über Bauern und Heer. Tippe auf Boden, Feld, Wald oder Stein. Mit Umschalt wählst du mehrere Figuren. Unter Bauen setzt du einen Entwurf und bestätigst den Auftrag. Für eine Mauer wählst du zwei Enden. Mit Anheben, Abtragen und Ebnen formen deine Bauern den Boden. Mit Roden fällen sie einzelne Bäume. Esc bricht die Auswahl ab.</dd>
+ <dt class="playHelp">Dein Reich</dt><dd class="playHelp">Wähle eine Figur oder eine Gruppe über Bauern und Heer. Tippe auf Boden, Feld, Wald oder Stein. Mit Umschalt wählst du mehrere Figuren. Unter Bauen setzt du einen Entwurf und bestätigst den Auftrag. Für eine Mauer wählst du zwei Enden. Mit „Biegen“ setzt du einen Punkt auf dem gewünschten Bogen. Mit Anheben, Abtragen und Ebnen formen deine Bauern den Boden. Mit Roden fällen sie einzelne Bäume. Esc bricht die Auswahl ab.</dd>
+ <dt class="playHelp">Forschung und Heer</dt><dd class="playHelp">Tippe auf die Burg oder ein Gebäude, um dort zu forschen und auszubilden. In der Forschung findest du jeden Ausbau mit seinen Voraussetzungen. Wähle Triböke über das Heer, baue sie auf und tippe nach „Ziel beschießen“ ins Gelände.</dd>
+ <dt class="playHelp">Zusammen spielen</dt><dd class="playHelp">Gründe über die Schaltfläche beim Wappen ein gemeinsames Reich und teile den Link. Im Feldzug könnt ihr es zusammen verteidigen.</dd>
  <dt class="playHelp">Feldzug</dt><dd class="playHelp">Im Feldzug meldest du dich kampfbereit. Eine Schlacht läuft auch bei geschlossener Ansicht weiter. Dein Dorf bleibt geschützt und wird in diesem Browser gespeichert.</dd>
  <dt>Bewegen</dt><dd>Ziehen oder WASD. Ein Klick auf die Minikarte springt zum Ort.</dd>
  <dt>Zoomen</dt><dd>Mausrad, + und − oder zwei Finger auseinanderziehen. Doppeltippen bringt dich näher ans Ziel.</dd>
@@ -88,5 +93,6 @@
 </main>
 <script type="module" src="/welt/main.js"></script>
 </body></html>
+
 
 

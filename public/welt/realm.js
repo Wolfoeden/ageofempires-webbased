@@ -133,7 +133,11 @@ function groundLight(g,vertices){
 export function structures(g){
  const m=new Mesh(14000)
  for(const b of g.buildings){
-  buildModel(m,g,b)
+  if(b.hp===0){
+   const rnd=rng(b.id)
+   m.at(b.x,ground(g,b.x,b.z),b.z)
+   for(let j=0;j<7;j++)m.lump(rnd()*1.8-.9,.2,rnd()-.5,.42,.3,.38,ash,rnd)
+  }else buildModel(m,g,b)
  }
  const r=rng(141)
  for(const s of g.sites){
@@ -159,6 +163,7 @@ export function meshes(){
    return [staticMesh,cam.d<790?actors(g,cam,battle):null,shade]
  }
 }
+
 
 
 

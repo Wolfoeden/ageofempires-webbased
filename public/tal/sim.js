@@ -1,9 +1,16 @@
 import {sin,cos,hypot,sqrt,abs,min,max,PI,atan2,floor,round,rng,clamp,smooth,ground,walkH,radius,plain,bridge,shore,distance,fortR,segment,roadDist} from './world.js'
 export const tools={
+ barracks:{name:'Kaserne',cost:{wood:45,stone:10}},
+ range:{name:'Schießplatz',cost:{wood:55}},
+ forge:{name:'Schmiede',cost:{wood:40,stone:20}},
+ stable:{name:'Stallung',cost:{wood:55,stone:15},req:'charter'},
+ church:{name:'Kirche',cost:{wood:35,stone:35},req:'charter'},
+ workshop:{name:'Belagerungswerkstatt',cost:{wood:65,stone:20},req:'gears'},
+ academy:{name:'Universität',cost:{wood:70,stone:30},req:'charter'},
  wall:{name:'Mauer',cost:{stone:5}},house:{name:'Haus',cost:{wood:35,stone:10}},field:{name:'Feld',cost:{wood:18}},tower:{name:'Wachturm',cost:{wood:20,stone:46}},
  raise:{name:'Anheben',cost:{}},cut:{name:'Abtragen',cost:{}},level:{name:'Ebnen',cost:{}},clear:{name:'Roden',cost:{}}
 }
-export const names={worker:'Bauer',knight:'Ritter',mill:'Windmühle',keep:'Falkenfurt',stall:'Marktstand',wood:'Wald',stone:'Steinbruch',well:'Dorfbrunnen',church:'Kirche',...Object.fromEntries(Object.entries(tools).map(([k,v])=>[k,v.name]))}
+export const names={pike:'Speerträger',guard:'Schwertkämpfer',archer:'Bogenschütze',bow:'Armbrustschütze',rider:'Reiter',monk:'Priester',catapult:'Katapult',treb:'Tribok',worker:'Bauer',knight:'Ritter',mill:'Windmühle',keep:'Falkenfurt',stall:'Marktstand',wood:'Wald',stone:'Steinbruch',well:'Dorfbrunnen',church:'Kirche',...Object.fromEntries(Object.entries(tools).map(([k,v])=>[k,v.name]))}
 export const lookup=(g,id)=>g.buildings.find(o=>o.id===id)||g.sites.find(o=>o.id===id)||g.trees.find(o=>o.id===id&&!o.cut)
 const M=137,half=68,cells=M*M,grid=new WeakMap()
 const ix=(x,z)=>clamp(round(x)+half,0,M-1)+clamp(round(z)+half,0,M-1)*M
@@ -21,7 +28,7 @@ function navigation(g){
  }
  if(v.rev!==g.rev){
    v.rev=g.rev;v.closed=v.land.slice()
-   for(const b of g.buildings)if(b.kind!=='field'&&(b.kind!=='keep'||g.blocked)){
+   for(const b of g.buildings)if(b.hp!==0&&b.kind!=='field'&&(b.kind!=='keep'||g.blocked)){
      const r=b.kind==='wall'?(b.w*.5+.42):radius[b.kind]+.16
      for(let i=floor(b.x-r);i<=b.x+r;i++)for(let j=floor(b.z-r);j<=b.z+r;j++)
       if(hypot(i-b.x,j-b.z)<r)v.closed[ix(i,j)]=1
@@ -89,7 +96,7 @@ function go(g,u,target){
  u.path=path;u.rev=g.rev;return true
 }
 export function command(g,ids,p,site=null,formation='line'){
- const list=g.folk.filter(u=>ids.includes(u.id)&&!u.task)
+ const list=g.folk.filter(u=>ids.includes(u.id)&&!u.task&&!u.deployed&&!u.setup&&u.hp!==0)
  let count=0
  list.forEach((u,i)=>{
    const w=formation==='line'?min(8,list.length):Math.ceil(sqrt(list.length))
@@ -97,17 +104,40 @@ export function command(g,ids,p,site=null,formation='line'){
    const goal=site?site:formation==='wedge'?plain(p.x+(i%2?1:-1)*Math.ceil(i*.5)*1.34,p.z+Math.ceil(i*.5)*1.34):plain(p.x+1.23*lx,p.z+1.28*floor(i/w))
    if(site&&u.kind!=='worker'||!go(g,u,goal))return
    if(u.load)g.stock[u.load]+=u.amount
-   u.load=null;u.job=site?.id||null;u.timer=site?1.64:0;count++
+   u.auto=false;u.target=null;u.load=null;u.job=site?.id||null;u.timer=site?1.64:0;count++
  })
  return count
 }
-export function plan(g,kind,a,b=a){
- const len=distance(a,b),n=kind==='wall'?max(1,Math.ceil(len/1.82)):1
+// A quadratic arc with the chosen midpoint on the curve. Resample by arc
+// length, so the blocks touch and their price follows the actual wall length.
+function trace(a,b,bend){
+ if(!bend)return [a,b]
+ const c={x:2*bend.x-(a.x+b.x)*.5,z:2*bend.z-(a.z+b.z)*.5}
+ const pts=[a],ds=[0]
+ for(let i=1;i<=80;i++){
+  const t=i/80,r=1-t
+  pts.push(plain(a.x*r*r+2*r*t*c.x+b.x*t*t,a.z*r*r+2*r*t*c.z+b.z*t*t))
+  ds.push(ds[i-1]+distance(pts[i-1],pts[i]))
+ }
+ const len=ds[80],n=Math.min(49,max(1,Math.ceil(len/1.76))),out=[a]
+ for(let i=1,j=1;i<n;i++){
+  const s=i*len/n
+  while(j<80&&ds[j]<s)j++
+  const u=(s-ds[j-1])/(ds[j]-ds[j-1]||1)
+  out.push(plain(pts[j-1].x*(1-u)+pts[j].x*u,pts[j-1].z*(1-u)+pts[j].z*u))
+ }
+ return out.concat(b)
+}
+export function plan(g,kind,a,b=a,bend=null){
+ const arc=kind==='wall'&&bend?trace(a,b,bend):null
+ const len=distance(a,b),n=arc?arc.length-1:kind==='wall'?max(1,Math.ceil(len/1.82)):1
  const parts=[],cost={}
  for(const [k,v] of Object.entries(tools[kind].cost))cost[k]=v*n
  const out={kind,a,b,parts,cost,error:''}
  const fail=txt=>{out.error=txt;return out}
  if(!kind||!Number.isFinite(len)||n>48)return fail('Wähle einen kürzeren Abschnitt.')
+ if(tools[kind].req&&!g.tech?.[tools[kind].req])return fail('Erst die nötige Forschung abschließen.')
+ if(arc&&len<2)return fail('Wähle zwei verschiedene Enden.')
  const earth=['level','raise','cut'].includes(kind)
  let target
  if(kind==='clear'){
@@ -116,6 +146,11 @@ export function plan(g,kind,a,b=a){
   out.target=target.id
  }
  for(let i=0;i<n;i++){
+   if(arc){
+     const u=arc[i],v=arc[i+1]
+     parts.push({x:(u.x+v.x)/2,z:(u.z+v.z)/2,kind,w:distance(u,v),a:atan2(u.z-v.z,v.x-u.x)})
+     continue
+   }
    const t=(i+.5)/n
    parts.push({x:a.x+(b.x-a.x)*t,z:a.z+(b.z-a.z)*t,kind,w:len/n||1.8,a:len?atan2(a.z-b.z,b.x-a.x):.22})
  }
@@ -129,6 +164,7 @@ export function plan(g,kind,a,b=a){
     const y=ground(g,p.x,p.z)*2.6
     if(y<168||y>222)return fail('Hier endet das bearbeitbare Gelände.')
    }
+   if(g.surface&&p.z>=-4-r&&p.z<=.5+r&&abs(p.x+10)<5+r&&kind!=='clear')return fail('Lass Platz für den Burghof.')
    if(kind!=='clear'){
     if(g.buildings.some(o=>distance(p,o)<radius[o.kind]+r-(o.kind==='wall'&&kind==='wall'?.95:0)))return fail('Hier steht schon ein Bauwerk.')
     if(g.surface&&kind!=='wall'&&g.sites.some(o=>distance(o,p)<r+1.3))return fail('Halte Abstand zum Steinbruch.')
@@ -161,7 +197,7 @@ export function start(g,work,ids=[]){
  }
  if(!crew.length)return 'Kein freier Bauer kann diese Stelle erreichen.'
  for(const k in cost)g.stock[k]-=cost[k]
- g.jobs.push({...work,id,crew,done:0,total:kind==='wall'?2.15*parts.length:kind==='house'||kind==='tower'?16:8})
+ g.jobs.push({...work,id,crew,done:0,total:kind==='wall'?2.15*parts.length:radius[kind]&&kind!=='field'?16:8})
  return ''
 }
 function end(g,j,ok){
@@ -206,7 +242,7 @@ function walk(g,u,dt){
  const p=u.path[0],d=distance(u,p)
  if(!d){u.path.shift();return}
  const slope=clamp((walkH(g,p.x,p.z)-walkH(g,u.x,u.z))/d,0,1.3)
- const speed=(u.kind==='knight'?3.76:2.73)*(!g.blocked&&roadDist(u.x,u.z)<.25?1.26:1)/(1+.58*slope)
+ const speed=(u.speed|| (u.kind==='knight'?3.76:2.73))*(!g.blocked&&roadDist(u.x,u.z)<.25?1.26:1)/(1+.58*slope)
  const f=min(1,speed*dt/d)
  u.angle=atan2(p.x-u.x,p.z-u.z)
  u.walk+=f*d*3.18;u.x+=(p.x-u.x)*f;u.z+=(p.z-u.z)*f
@@ -215,6 +251,7 @@ function walk(g,u,dt){
 export function step(g,dt){
  g.time+=dt
  for(const u of g.folk){
+   if(u.hp===0)continue
    if(u.path.length){
      if(u.rev!==g.rev){const end=u.path.at(-1);u.path=route(g,u,end)||[];u.rev=g.rev}
      if(u.path.length){walk(g,u,dt);continue}
@@ -255,7 +292,7 @@ export function step(g,dt){
     }
     u.angle=atan2(o.x-u.x,o.z-u.z)
     if(u.timer< -1.72){
-     u.load=o.kind==='field'?'food':o.kind;u.amount=u.load==='food'?6:u.load==='wood'?5:4
+     u.load=o.kind==='field'?'food':o.kind;u.amount=u.load==='food'?(g.tech?.rotation?10:6):u.load==='wood'?(g.tech?.saw?9:5):(g.tech?.quarry?8:4)
      u.timer=0
     }
    }
@@ -265,7 +302,7 @@ export function step(g,dt){
 
 // Run the village on a fixed clock, even when rendering is delayed. Discard
 // suspended time and cap work after a long stall to avoid a catch-up spiral.
-export function createClock(g){
+export function createClock(g,advanceStep=step){
  let last=null,debt=0
  return function advance(t,active,speed=1){
   if(!active||last===null){last=active?t:null;debt=0;return 0}
@@ -273,10 +310,12 @@ export function createClock(g){
   last=t
   const steps=floor(debt*60+1e-8)
   debt-=steps/60
-  for(let i=0;i<steps;i++)step(g,1/60)
+  for(let i=0;i<steps;i++)advanceStep(g,1/60)
   return steps
  }
 }
+
+
 
 
 

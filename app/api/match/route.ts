@@ -1,3 +1,4 @@
+import {guild} from "../../../game/bund.ts";
 import {royal} from "../../../game/crown.ts";
 import {env} from "../../../database.mjs";
 import {seats, advance, empty, order, end, type Order, type State, type Side} from "../../../game/core.ts";
@@ -12,6 +13,7 @@ export async function POST(req: Request){
   let payload;
   try{const raw=await req.text();if(raw.length>65536)return err('Anfrage zu groß.');payload=JSON.parse(raw)}catch{return err('Ungültige Anfrage.')}
   const {act,room:code,key,revision,cmd,seq,opt}=payload||{};
+  if(act==='guild'&&uuid(key)&&uuid(code))return guild(env.DB,payload);
   if(act==='crown'&&uuid(key))return royal(env.DB,payload);
   const room='s2:'+code;
   if(!uuid(key)||!uuid(code)||!['create','peek','join','sync','order','cancel'].includes(act))return err('Ungültiger Link.');
@@ -111,4 +113,5 @@ export async function POST(req: Request){
   }
   return err('Die Verbindung wird wiederhergestellt.',503);
 }
+
 
