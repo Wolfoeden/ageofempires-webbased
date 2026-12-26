@@ -1,0 +1,329 @@
+import {W,H,places,landscape,clamp,sin,cos,min,max,exp,abs,round,PI,atan2,hypot,smooth,mix,camera} from './world.js'
+import {$,spots,hud} from './ui.js'
+
+import {home,field,meshes} from './realm.js'
+import {kingdom} from './game.js'
+const free=new URLSearchParams(location.search).get('frei')==='1'
+let play
+const objects=meshes()
+let view=$('view'),game,draw,worker,ctx,busy=false,pending,renderMode='WebGL 2',framePending=false
+let pose={...places.bend},goal={...pose},name='bend',zoomLock=null
+const keys=new Set(),contacts=new Map(),quiet=matchMedia('(prefers-reduced-motion: reduce)').matches
+let gesture,wasTap=-1e6,lastX=0,lastY=0,last=0,dirty=true,still=0,lastPaint=0,lastHud=0,quality=1,avg=18
+const now=()=>performance.now()
+const width=()=>view.clientWidth||innerWidth,height=()=>view.clientHeight||innerHeight
+const here=(p=pose)=>camera(game,p,width(),height())
+const fit=()=>min(1.04*width(),1.08*height())*max(W/width(),H/height())*1.27
+const shortest=t=>atan2(sin(t),cos(t))
+const progress=()=>$('boot').querySelector('progress').value++
+const reveal=()=>{
+ const screen=$('boot')
+ if(!screen.classList.contains('done')){
+  screen.classList.add('done')
+  setTimeout(()=>screen.hidden=true,350)
+  view.focus({preventScroll:true})
+ }
+}
+function fail(err){
+ console.error(err);$('boot').hidden=false;$('boot').classList.remove('done')
+ $('message').textContent='Das Tal konnte nicht geladen werden.'
+ $('retry').hidden=false
+}
+$('retry').onclick=()=>location.reload()
+
+async function textures(){
+ const pairs=await Promise.all(['erde','krone','laube','fels'].map(async key=>{
+   const files=key==='erde'||key==='krone'?[key+'0.webp',key+'1.webp']:[key+(key==='fels'?'.png':'.webp')]
+   const imgs=await Promise.all(files.map(async file=>{
+    const i=new Image();i.src='/welt/'+file;await i.decode();progress();return i
+   }))
+   const w=imgs[0].naturalWidth,h=imgs[0].naturalHeight,buf=document.createElement('canvas')
+   buf.width=w;buf.height=h*imgs.length
+   const c=buf.getContext('2d',{willReadFrequently:true})
+   imgs.forEach((v,i)=>c.drawImage(v,0,i*h))
+   const data=c.getImageData(0,0,w,buf.height).data
+   buf.width=buf.height=1
+   return [key,{width:w,height:h*imgs.length,data}]
+ }))
+ return Object.fromEntries(pairs)
+}
+function resize(w,h){
+ if(view.width!==w||view.height!==h){view.width=w;view.height=h}
+}
+function display({data}){
+ const {w,h,pixels}=data
+ resize(w,h);ctx.putImageData(new ImageData(pixels,w,h),0,0);busy=false
+ reveal()
+ if(pending){const p=pending;pending=null;post(p)}
+ else if(still&&now()-last>29)tick()
+}
+let local=null
+function post(data){
+ if(busy){pending=data;return}
+ busy=true
+ if(worker)worker.postMessage(data)
+ else {const c=camera(game,data.pose,data.w,data.h);display({data:{...data,pixels:local(c,data.fast,objects(play?.g,c,play?.battle))}})}
+}
+async function start(){
+ const [g,images]=await Promise.all([landscape(undefined,progress),textures()])
+ game=g
+ const gl=view.getContext('webgl2',{alpha:false,antialias:false,powerPreference:'high-performance'})
+ if(gl){
+  try{
+   const {gpu}=await import('./gpu.js')
+   draw=gpu(gl,g,images)
+  }catch(e){
+   console.warn(e)
+   const canvas=view.cloneNode(false)
+   view.replaceWith(canvas);view=canvas
+  }
+ }
+ if(!draw){
+  renderMode='Software-3D'
+  ctx=view.getContext('2d',{alpha:false})
+  try{
+   worker=new Worker(new URL('./worker.js',import.meta.url),{type:'module'})
+   worker.onmessage=display;worker.onerror=fail
+   const {y,wet,trees,boxes}=g
+   worker.postMessage({model:{y,wet,trees,boxes},assets:images},Object.values(images).map(a=>a.data.buffer))
+  }catch{
+   worker?.terminate();worker=null
+   local=(await import('./cpu.js')).raster(game,images)
+  }
+ }else{
+   view.addEventListener('webglcontextlost',event=>{
+    event.preventDefault();fail('WebGL')
+   })
+ }
+ progress()
+ $('mode').textContent=renderMode+' · 9,216 × 6,144 km · Freie Erkundung'
+ if(!free){
+   places.home=home;places.field=field;name='home'
+   pose={...home};goal={...home}
+   play=kingdom(g,jump,touch)
+   $('mode').textContent=renderMode+' · 9,216 × 6,144 km · Falkenfurt'
+   setInterval(()=>{if(now()-last>85)tick()},96)
+ }else document.querySelectorAll('.playHelp').forEach(el=>el.hidden=true)
+ bind();tick()
+}
+
+function present(t,moving){
+ const w=width(),h=height()
+ const limit=draw?(moving?1550000*(quality<.72?.64:1):2530000):(moving?178000:1630000)
+ const scale=min(draw?1.8:1.35,Math.sqrt(limit/(w*h)),max(1,devicePixelRatio))
+ const a=round(w*scale),b=round(h*scale)
+ if(draw){
+  resize(a,b)
+  const c=camera(game,pose,a,b)
+  draw(c,quiet?0:t*.001,moving&&quality<.72,objects(play?.g,c,play?.battle));reveal()
+ }else{
+  const {surface,blocked,...state}=play?.g||{}
+  post({pose:{...pose},fast:moving,w:a,h:b,state:play?state:null,battle:play?.battle})
+ }
+ play?.overlay(here())
+ if(t-lastHud>76||!moving||dirty){hud(here(),name);lastHud=t}
+ lastPaint=t
+}
+function bounded(p){
+ p.x=clamp(p.x,0,W);p.z=clamp(p.z,0,H);p.d=clamp(p.d,24,fit())
+ p.p=clamp(p.p,max(.135,smooth(3300,fit(),p.d)*1.48),PI*.5)
+}
+function schedule(){
+ if(!framePending){framePending=true;requestAnimationFrame(()=>{framePending=false;tick()})}
+}
+function touch(){
+ dirty=true
+ if(game&&now()-last>48)tick()
+ else schedule()
+}
+function adjust(dx,dz){
+ const c=cos(goal.a),s=sin(goal.a)
+ goal.x+=dx*c-dz*s;goal.z+=dx*s+dz*c
+ zoomLock=null;name=''
+}
+function lock(target,px,py){
+ if(!target)return
+ const c=here(),p=c.cast(px,py)
+ if(p&&hypot(target.x-p.x,target.z-p.z)<pose.d*.7){
+  const u=clamp(target.x-p.x,-pose.d*.22,pose.d*.22),v=clamp(target.z-p.z,-pose.d*.22,pose.d*.22)
+  goal.x=pose.x+=u;goal.z=pose.z+=v
+ }
+}
+function tick(){
+ if(!game||$('info').open||document.hidden)return
+ const t=now(),dt=min(.09,max(0,t-last)*.001)
+ if(last&&dt<.09&&dt>.009&&draw){
+  avg=avg*.89+dt*110
+  quality=clamp(quality+(avg>32?-.05:avg<21?.025:0),.43,1)
+ }
+ last=t
+ play?.advance(t)
+ const k=(a,b)=>Number(keys.has(a)||keys.has(b))
+ const dx=k('d','arrowright')-k('a','arrowleft'),dz=k('s','arrowdown')-k('w','arrowup')
+ if(dx||dz){
+  const speed=goal.d*dt*(keys.has('shift')?1.28:.53)
+  adjust(dx*speed,dz*speed)
+ }
+ if(keys.size){
+  goal.a+=(k('e','right')-k('q','left'))*dt*1.35
+  goal.p+=(k('r','r')-k('f','f'))*dt*1.01
+  goal.d*=exp((k('-','out')-k('+','in'))*dt*1.85)
+  zoomLock=null;name=''
+ }
+ bounded(goal)
+ const f=quiet?1:1-exp(-max(.003,dt)*(gesture?34:12.5))
+ const old={...pose}
+ for(const a of ['x','z','a','d','p']){
+   const diff=goal[a]-pose[a]
+   pose[a]=abs(diff)<(a==='a'||a==='p'?.00025:.056)?goal[a]:mix(pose[a],goal[a],f)
+ }
+ if(zoomLock){
+   lock(zoomLock.target,zoomLock.x,zoomLock.y)
+   if(pose.d===goal.d&&pose.p===goal.p)zoomLock=null
+ }
+ bounded(pose)
+ const moved=['x','z','d','p','a'].some(a=>old[a]!==pose[a])
+ if(moved||keys.size)still=t+120
+ const anim=t<still
+ if(dirty||moved||(anim&&keys.size)||(!anim&&still)||draw&&!quiet&&t-lastPaint>47||play&&pose.d<790&&t-lastPaint>(draw?48:93)){
+  present(t,anim)
+  if(!anim)still=0
+  dirty=false
+ }
+ if(anim||keys.size||moved||draw&&!quiet)schedule()
+}
+function jump(k){
+ const spot=places[k]
+ name=k;zoomLock=null
+ Object.assign(goal,spot,{a:pose.a+shortest(spot.a-pose.a)})
+ if(k==='all')goal.d=fit()*.94
+ touch()
+}
+function zoom(v,x=width()/2,y=height()/2){
+ const point=here().cast(x,y)
+ zoomLock=point&&v<1?{target:point,x,y}:null
+ goal.d=clamp(goal.d*v,24,fit());name='';touch()
+}
+function track(){
+ const [f,s]=contacts.values()
+ if(!f){gesture=null;return}
+ const [x,y,b]=f
+ if(!s){gesture={x,y,turn:b,at:here().cast(x,y)};return}
+ const dx=s[0]-x,dy=s[1]-y
+ gesture={x:x+dx/2,y:y+dy/2,d:hypot(dx,dy),a:atan2(dy,dx)}
+}
+function drag(e){
+ if(!contacts.has(e.pointerId)||!gesture)return
+ const prev=gesture
+ const entry=contacts.get(e.pointerId)
+ entry[0]=e.clientX;entry[1]=e.clientY
+ const u=sin(pose.p),ratio=pose.d/min(width()*1.04,height()*1.08)
+ const dx=e.clientX-prev.x,dz=e.clientY-prev.y
+ name='';zoomLock=null
+ if(contacts.size>=2){
+   track()
+   goal.d*=max(1,prev.d)/max(1,gesture.d)
+   goal.a-=shortest(gesture.a-prev.a)
+   goal.p+=(gesture.y-prev.y)*.005
+   adjust((prev.x-gesture.x)*ratio,0)
+ }else if(prev.turn){
+   goal.a+=dx*.006;goal.p+=dz*.005
+   gesture.x=e.clientX;gesture.y=e.clientY
+ }else{
+   adjust(-dx*ratio,-dz*ratio/max(.23,u))
+   gesture.x=e.clientX;gesture.y=e.clientY
+ }
+ touch()
+}
+function showHUD(visible){
+ $('hud').hidden=!visible;$('show').hidden=visible
+}
+function bind(){
+ const map=$('map')
+ for(const b of spots)b.onclick=()=>jump(b.dataset.place)
+ $('help').onclick=()=>{keys.clear();play?.pause();$('info').showModal()}
+ $('info').onclose=()=>{last=0;touch()}
+ $('hide').onclick=()=>showHUD(false);$('show').onclick=()=>showHUD(true)
+ $('expand').hidden=!document.fullscreenEnabled
+ $('expand').onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}catch{$('expand').hidden=true}}
+ $('north').onclick=()=>{goal.a=pose.a+shortest(-pose.a);zoomLock=null;touch()}
+ $('tilt').onclick=()=>{goal.p=goal.p>1.35?.32:goal.p<.53?.81:PI/2;zoomLock=null;touch()}
+ for(const b of document.querySelectorAll('[data-move]')){
+  let at=null
+  const key=b.dataset.move
+  b.onpointerdown=e=>{
+    b.setPointerCapture(e.pointerId);at=now();keys.add(key);touch()
+  }
+  b.onlostpointercapture=()=>keys.delete(key)
+  b.onclick=e=>{
+   if(e.detail&&at&&now()-at>166)return
+   if(key==='in'||key==='out')zoom(key==='in'?.68:1/.68)
+   else {goal.a+=key==='left'?-.39:.39;name='';touch()}
+  }
+ }
+ function locate(e){
+   const b=$('marker').getBoundingClientRect()
+   goal.x=(e.clientX-b.left)/b.width*W;goal.z=(e.clientY-b.top)/b.height*H
+   if(goal.d>3400){goal.d=1830;goal.p=.81}
+   name='';zoomLock=null;touch()
+ }
+ map.onpointerdown=e=>{map.setPointerCapture(e.pointerId);locate(e)}
+ map.onpointermove=e=>{if(map.hasPointerCapture(e.pointerId))locate(e)}
+ map.onclick=e=>{if(!e.detail)jump('all')}
+ view.addEventListener('wheel',e=>{
+  e.preventDefault()
+  const n=e.deltaMode?e.deltaY*22:e.deltaY
+  zoom(exp(clamp(n*(e.ctrlKey?.009:.0019),-.59,.59)),e.clientX,e.clientY)
+ },{passive:false})
+ view.oncontextmenu=e=>e.preventDefault()
+ view.onpointerdown=e=>{
+  view.setPointerCapture(e.pointerId)
+  contacts.set(e.pointerId,[e.clientX,e.clientY,e.button===2||e.button===1||e.altKey,e.clientX,e.clientY,now()])
+  if(contacts.size>1)for(let f of contacts.values())f[5]=-1e8
+  track()
+ }
+ view.onpointermove=e=>{drag(e);if(!gesture&&e.pointerType==='mouse')play?.hover(here(),e.clientX,e.clientY)}
+ view.onpointerup=e=>{
+   const a=contacts.get(e.pointerId)
+   if(!a)return
+   const x=e.clientX,y=e.clientY
+   if(!a[2]&&now()-a[5]<360&&hypot(x-a[3],y-a[4])<7){
+     if($('hud').hidden)showHUD(true)
+     else if(play?.click(here(),x,y,e.shiftKey)){wasTap=0;touch()}
+     else if(now()-wasTap<340&&hypot(x-lastX,y-lastY)<26){
+        const hit=here().cast(x,y)
+        if(hit){
+         goal.x=hit.x;goal.z=hit.z;goal.d*=.38;goal.p=min(goal.p,.80)
+         name='';zoomLock=null;touch()
+        }
+        wasTap=0
+     }else{wasTap=now();lastX=x;lastY=y}
+   }
+   contacts.delete(e.pointerId);track()
+ }
+ view.onlostpointercapture=e=>{contacts.delete(e.pointerId);track()}
+ const press=e=>e.key==='='?'+':e.key.toLowerCase()
+ addEventListener('keydown',e=>{
+  if($('info').open||e.metaKey||e.ctrlKey||e.altKey)return
+  const key=press(e)
+  if(['w','a','s','d','r','f','q','e','+','-','shift','arrowleft','arrowup','arrowright','arrowdown'].includes(key)){
+    e.preventDefault();keys.add(key);touch()
+  }else if(!e.repeat){
+    if(key==='h')showHUD($('hud').hidden)
+    if(key==='t')$('tilt').click()
+    if(key==='escape'){showHUD(true);play?.close()}
+    if(key==='home')jump(play?'home':'bend')
+    if(/^[1-6]$/.test(key))jump(spots[+key-1].dataset.place)
+  }
+ })
+ addEventListener('keyup',e=>keys.delete(press(e)))
+ addEventListener('blur',()=>{keys.clear();contacts.clear();gesture=null})
+ addEventListener('resize',()=>{if(name==='all')goal.d=fit()*.94;touch()})
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden){last=0;touch()}else play?.pause()})
+}
+start().catch(fail)
+
+
+
+
+

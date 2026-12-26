@@ -52,7 +52,8 @@ function figure(m,g,u,t){
  for(const k of [-1,1]){
    const shoulder=[k*.26,y+1.327,hz],elbow=[k*.383,y+1.032,.05-k*.16*stride+hz]
    let hand=[k*.32,y+.867,-k*.32*stride+.141]
-   if(knight)hand=[k*.373,y+1.08,.365]
+   const strike=u.thrust&&k===1?.5+.5*sin(u.id*9+t*6):0
+   if(knight)hand=[k*.373,y+1.08+.17*strike,.365+.45*strike]
    else if(u.load)hand=[k*.25,y+1.12,.486]
    else if(job&&!walking){
     elbow[1]+=.41*(1-sweep);hand=[k*.094,y+1.61-.727*sweep,.424+sweep*.14]
@@ -60,7 +61,11 @@ function figure(m,g,u,t){
    m.beam(shoulder,elbow,.133,knight?iron:cloth);m.beam(elbow,hand,.09,knight?mail:cream)
    m.box(hand[0],hand[1]-.075,hand[2],.14,.158,.146,knight?iron:skin)
    if(k===1&&knight){
-    m.beam([.4,.15,.37],[.4,2.77,.35],.039,oak);m.tube(.4,2.72,.35,.098,.43,.01,4,mail)
+    if(u.thrust){
+     const tip=[.38,y+1.56-.36*strike,1.52+.58*strike]
+     m.beam([.38,y+.79,-.56+.42*strike],tip,.055,oak)
+     m.beam(tip,[.38,tip[1],tip[2]+.32],.1,mail)
+    }else m.beam([.4,.15,.37],[.4,2.77,.35],.039,oak);if(!u.thrust)m.tube(.4,2.72,.35,.098,.43,.01,4,mail)
     m.box(-.38,y+.68,.48,.62,.825,.082,blue);m.box(-.38,y+1.02,.531,.57,.082,.026,gilt)
     m.box(-.38,y+.71,.534,.081,.735,.026,gilt)
    }else if(k===1&&job&&!walking&&!u.load){
@@ -107,12 +112,17 @@ export function activity(m,g,cam){
   }
  }
  for(const j of g.jobs)works(m,g,j)
- for(const u of g.folk)if(distance(u,cam)<(cam.w+cam.h)/cam.scale+5)figure(m,g,u,t)
+ for(const u of g.folk)if(distance(u,cam)<(cam.w+cam.h)/cam.scale+5){
+   const begin=m.n;figure(m,g,u,t)
+   if(u.enemy)for(let k=begin;k<m.n;k+=7)if(m.data[k+5]>m.data[k+3]*1.3){m.data[k+3]=181;m.data[k+4]=53;m.data[k+5]=37}
+ }
  // Swallows circle over the river.
  for(let i=0;i<6;i++){
    const k=t*.28+i*.54,x=13+cos(k)*15,z=sin(k)*8+6
-   m.at(x,9+sin(i+2*t)*.35+i*.4,z,-k)
+   m.at(x,(g.surface?ground(g,x,z):0)+9+sin(i+2*t)*.35+i*.4,z,-k)
    for(let v of [-1,1])m.tri(m.p(0,0,.22),m.p(v*.54,.2*sin(t*9+i),-.1),m.p(0,0,-.13),dark)
  }
  return m
 }
+
+

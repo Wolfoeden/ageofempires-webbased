@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#122022">
+<title>Das Flusstal · Falkenfurt</title>
+<link rel="icon" href="/favicon.svg">
+<link rel="stylesheet" href="/welt/view.css">
+<link rel="modulepreload" href="/welt/world.js">
+</head>
+<body>
+<main id="viewer" aria-label="Falkenfurt · Landschaft erkunden">
+<canvas id="view" tabindex="0" aria-label="Dreidimensionale Landschaft. Zum Verschieben ziehen, mit dem Mausrad zoomen. Mit rechts ziehen zum Drehen und Neigen."></canvas>
+<div id="hud">
+ <header><img src="/favicon.svg" width="49" height="49" alt=""><div><h1>Falkenfurt</h1><p>Das Flusstal</p></div></header>
+ <aside>
+  <button data-icon="question" id="help" title="Steuerung" aria-label="Steuerung"></button>
+  <button data-icon="expand" id="expand" title="Vollbild" aria-label="Vollbild"></button>
+  <button data-icon="eye" id="hide" title="Bedienung ausblenden (H)" aria-label="Bedienung ausblenden"></button>
+  <a data-icon="door" href="/welt.html" id="switch" title="Ins Reich" aria-label="Ins Reich"></a>
+ </aside>
+ <section id="realm" hidden>
+  <canvas id="marks"></canvas>
+  <div id="stock" aria-label="Vorräte">
+   <span title="Nahrung" data-icon="wheat"><b id="food"></b></span>
+   <span title="Holz" data-icon="tree"><b id="wood"></b></span>
+   <span title="Stein" data-icon="rock"><b id="stone"></b></span>
+   <span title="Bevölkerung" data-icon="people"><b id="folk"></b></span>
+  </div>
+  <output id="hint" hidden></output>
+  <div id="console">
+   <section id="tray" hidden></section>
+   <nav id="dock" aria-label="Reich">
+    <button data-icon="fort" data-action="home">Heimat</button>
+    <button data-icon="hammer" data-action="build">Bauen</button>
+    <button data-icon="wheat" data-action="work">Bauern</button>
+    <button data-icon="shield" data-action="army">Heer</button>
+    <button data-icon="swords" data-action="war">Feldzug</button>
+    <button data-icon="map" data-action="travel">Karte</button>
+   </nav>
+  </div>
+ </section>
+ <div id="atlas">
+  <button id="map" aria-label="Minikarte · Ort auswählen"><canvas id="marker" width="390" height="260"></canvas></button>
+  <div id="scale"><span id="altitude"></span><span id="bar"></span></div>
+ </div>
+ <nav id="spots" aria-label="Aussichtspunkte">
+  <button data-place="all" data-icon="map">Karte</button>
+  <button data-place="bend" data-icon="river" aria-pressed="true">Flusstal</button>
+  <button data-place="lake" data-icon="lake">Bergsee</button>
+  <button data-place="high" data-icon="mountain">Plateau</button>
+  <button data-place="forest" data-icon="tree">Wald</button>
+  <button data-place="shore" data-icon="water">Ufer</button>
+ </nav>
+ <div id="controls">
+   <button id="north" title="Nach Norden ausrichten" aria-label="Nach Norden ausrichten">
+    <svg viewBox="0 0 64 64" id="needle"><circle cx="32" cy="32" r="29" stroke="#e9c78e" stroke-dasharray="1 3" fill="none"/><text x="32" y="13" fill="#ffefc9" text-anchor="middle" font-size="12" font-family="Georgia">N</text><path d="M32 15 39 34 32 31 25 34Z" fill="#f3cb82"/><path d="M32 49 25 33 32 36 39 33Z" fill="#b9bbb3"/></svg>
+   </button>
+   <div class="stack">
+    <button data-icon="ccw" data-move="left" title="Links drehen (Q)" aria-label="Links drehen"></button>
+    <button data-icon="cw" data-move="right" title="Rechts drehen (E)" aria-label="Rechts drehen"></button>
+    <button data-icon="tilt" id="tilt" title="Blickwinkel wechseln (T)" aria-label="Blickwinkel wechseln"></button>
+   </div>
+   <div class="stack">
+    <button data-icon="plus" data-move="in" title="Heranzoomen" aria-label="Heranzoomen"></button>
+    <button data-icon="minus" data-move="out" title="Herauszoomen" aria-label="Herauszoomen"></button>
+   </div>
+ </div>
+</div>
+<button id="show" data-icon="eye" hidden aria-label="Bedienung einblenden" title="Bedienung einblenden"></button>
+<dialog id="info">
+ <form method="dialog"><button data-icon="x" aria-label="Schließen"></button></form>
+ <small>Falkenfurt</small><h2>Das Flusstal erkunden</h2>
+ <dl>
+ <dt class="playHelp">Dein Reich</dt><dd class="playHelp">Wähle eine Figur oder eine Gruppe über Bauern und Heer. Tippe auf Boden, Feld, Wald oder Stein. Mit Umschalt wählst du mehrere Figuren. Unter Bauen setzt du einen Entwurf und bestätigst den Auftrag. Für eine Mauer wählst du zwei Enden. Mit Anheben, Abtragen und Ebnen formen deine Bauern den Boden. Mit Roden fällen sie einzelne Bäume. Esc bricht die Auswahl ab.</dd>
+ <dt class="playHelp">Feldzug</dt><dd class="playHelp">Im Feldzug meldest du dich kampfbereit. Eine Schlacht läuft auch bei geschlossener Ansicht weiter. Dein Dorf bleibt geschützt und wird in diesem Browser gespeichert.</dd>
+ <dt>Bewegen</dt><dd>Ziehen oder WASD. Ein Klick auf die Minikarte springt zum Ort.</dd>
+ <dt>Zoomen</dt><dd>Mausrad, + und − oder zwei Finger auseinanderziehen. Doppeltippen bringt dich näher ans Ziel.</dd>
+ <dt>Umschauen</dt><dd>Rechte Maustaste halten und ziehen. Auf dem Handy zwei Finger drehen oder gemeinsam nach oben und unten ziehen.</dd>
+ <dt>Drehen &amp; neigen</dt><dd>Q und E drehen, R und F neigen. Der Kompass richtet die Karte nach Norden aus.</dd>
+ <dt>Freie Sicht</dt><dd>H blendet die Bedienung aus. Einmal tippen blendet sie wieder ein.</dd>
+ <dt>Orientierung</dt><dd>1 bis 6 wählen die Aussichten. Die Höhenangabe bezieht sich auf die Bildmitte, die Skala auf die Breite der Ansicht.</dd>
+ </dl>
+ <p id="mode"></p><form method="dialog"><button class="continue">Weiter erkunden</button></form>
+</dialog>
+<div id="boot"><img src="/favicon.svg" alt="" width="58" height="58"><strong>Das Flusstal</strong><progress max="20" value="0"></progress><p id="message" role="status">Die Landschaft wird geladen</p><button id="retry" hidden>Erneut laden</button></div>
+</main>
+<script type="module" src="/welt/main.js"></script>
+</body></html>
+
+

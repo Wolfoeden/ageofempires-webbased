@@ -10,18 +10,18 @@ const ix=(x,z)=>clamp(round(x)+half,0,M-1)+clamp(round(z)+half,0,M-1)*M
 const point=k=>plain(k%M-half,floor(k/M)-half)
 function navigation(g){
  let v=grid.get(g)
- if(!v){
+ if(!v||g.surface&&v.edits!==g.edits.length){
    const land=new Uint8Array(cells),cost=new Float32Array(cells)
    for(let i=0;i<cells;i++){
     const {x,z}=point(i)
-    land[i]=!bridge(x,z)&&(shore(x,z)<.49||fortR(x,z)<10.3&&!(z>-6&&abs(x+11)<2.2))
-    cost[i]=roadDist(x,z)<.35?.78:1
+    land[i]=g.blocked?g.blocked(x,z):!bridge(x,z)&&(shore(x,z)<.49||fortR(x,z)<10.3&&!(z>-6&&abs(x+11)<2.2))
+    cost[i]=g.blocked?1:roadDist(x,z)<.35?.78:1
    }
-   grid.set(g,v={land,cost,rev:-1})
+   grid.set(g,v={land,cost,rev:-1,edits:g.edits.length})
  }
  if(v.rev!==g.rev){
    v.rev=g.rev;v.closed=v.land.slice()
-   for(const b of g.buildings)if(!['field','keep'].includes(b.kind)){
+   for(const b of g.buildings)if(b.kind!=='field'&&(b.kind!=='keep'||g.blocked)){
      const r=b.kind==='wall'?(b.w*.5+.42):radius[b.kind]+.16
      for(let i=floor(b.x-r);i<=b.x+r;i++)for(let j=floor(b.z-r);j<=b.z+r;j++)
       if(hypot(i-b.x,j-b.z)<r)v.closed[ix(i,j)]=1
@@ -120,12 +120,18 @@ export function plan(g,kind,a,b=a){
    parts.push({x:a.x+(b.x-a.x)*t,z:a.z+(b.z-a.z)*t,kind,w:len/n||1.8,a:len?atan2(a.z-b.z,b.x-a.x):.22})
  }
  for(const p of parts){
-   if(abs(p.x)>65||abs(p.z)>65)return fail('Zu nah am Talrand.')
-   if(bridge(p.x,p.z))return fail('Die Brücke muss begehbar bleiben.')
-   const r=earth?3.1:kind==='wall'?.52:kind==='clear'?0:radius[kind]
-   if(!['wall','clear'].includes(kind)&&shore(p.x,p.z)<r+.4)return fail('Halte Abstand zum Ufer.')
+   if(abs(p.x)>65||abs(p.z)>65)return fail(g.blocked?'Außerhalb deines Baugebiets.':'Zu nah am Talrand.')
+   if(!g.blocked&&bridge(p.x,p.z))return fail('Die Brücke muss begehbar bleiben.')
+   const r=earth?(g.surface?4.7:3.1):kind==='wall'?.52:kind==='clear'?0:radius[kind]
+   if(g.blocked&&!earth&&kind!=='wall'&&g.blocked(round(p.x),round(p.z)))return fail('Zu steil oder nicht begehbar.')
+   if(!g.blocked&&!['wall','clear'].includes(kind)&&shore(p.x,p.z)<r+.4)return fail('Halte Abstand zum Ufer.')
+   if(earth&&g.surface){
+    const y=ground(g,p.x,p.z)*2.6
+    if(y<168||y>222)return fail('Hier endet das bearbeitbare Gelände.')
+   }
    if(kind!=='clear'){
     if(g.buildings.some(o=>distance(p,o)<radius[o.kind]+r-(o.kind==='wall'&&kind==='wall'?.95:0)))return fail('Hier steht schon ein Bauwerk.')
+    if(g.surface&&kind!=='wall'&&g.sites.some(o=>distance(o,p)<r+1.3))return fail('Halte Abstand zum Steinbruch.')
     if(kind!=='wall'&&!earth&&g.trees.some(o=>!o.cut&&distance(o,p)<r+.44))return fail('Rode erst die Bäume.')
     if(!earth&&kind!=='wall'){
      const heights=[[r,0],[-r,0],[0,r],[0,-r],[0,0]].map(([x,z])=>ground(g,p.x+x,p.z+z))
@@ -148,7 +154,7 @@ export function start(g,work,ids=[]){
   const offset=crew.length*2.39
   const to=parts.length===1?plain(spot.x+sin(offset)*1.15,spot.z+cos(offset)*1.15):spot
   const path=route(g,u,to)
-  if(!path||kind!=='wall'&&distance(path.at(-1),spot)>3.2)continue
+  if(!path||kind!=='wall'&&distance(path.at(-1)||u,spot)>3.2)continue
   u.path=path;u.rev=g.rev
   u.task=id;crew.push(u.id)
   if(crew.length>=min(5,parts.length+2))break
@@ -162,6 +168,7 @@ function end(g,j,ok){
  g.jobs=g.jobs.filter(o=>o!==j)
  if(ok){
    const {kind,a}=j
+   if(g.surface)g.finished=kind
    if(kind==='clear'){
     const o=lookup(g,j.target);if(o)o.cut=true
     g.stock.wood+=32
@@ -173,10 +180,15 @@ function end(g,j,ok){
       if(kind==='wall')for(const o of g.trees)if(!o.cut&&distance(o,p)<1.25)o.cut=true
     }
    }
+   if(kind==='house'&&g.surface){
+     const u={id:g.next++,kind:'worker',x:a.x,z:a.z+2.7,angle:0,path:[],timer:0,walk:0,task:null,job:null}
+     g.folk.push(u)
+   }
    g.rev++
  }else for(const k in j.cost)g.stock[k]+=j.cost[k]
  for(const u of g.folk)if(u.task===j.id){
     u.task=null;u.path=[]
+    if(g.surface&&u.job&&!lookup(g,u.job))u.job=g.trees.find(t=>!t.cut)?.id||null
     if(j.kind==='field'&&ok&&u.id===j.crew[0])u.job=g.buildings.at(-1).id
     u.timer=0
  }
@@ -187,14 +199,14 @@ export function recruit(g,kind){
  if(g.stock.food<price)return 'Zu wenig Nahrung.'
  if(kind==='knight'&&g.stock.stone<10)return 'Zu wenig Stein.'
  g.stock.food-=price;if(kind==='knight')g.stock.stone-=10
- const id=g.next++;g.folk.push({id,kind,x:-11,z:-4,angle:0,path:[],timer:0,walk:0,task:null,job:null,load:null})
+ const id=g.next++;g.folk.push({id,kind,x:-11,z:g.blocked?-2:-4,angle:0,path:[],timer:0,walk:0,task:null,job:null,load:null})
  command(g,[id],plain(-9+(id%4),2));return ''
 }
 function walk(g,u,dt){
  const p=u.path[0],d=distance(u,p)
  if(!d){u.path.shift();return}
  const slope=clamp((walkH(g,p.x,p.z)-walkH(g,u.x,u.z))/d,0,1.3)
- const speed=(u.kind==='knight'?3.76:2.73)*(roadDist(u.x,u.z)<.25?1.26:1)/(1+.58*slope)
+ const speed=(u.kind==='knight'?3.76:2.73)*(!g.blocked&&roadDist(u.x,u.z)<.25?1.26:1)/(1+.58*slope)
  const f=min(1,speed*dt/d)
  u.angle=atan2(p.x-u.x,p.z-u.z)
  u.walk+=f*d*3.18;u.x+=(p.x-u.x)*f;u.z+=(p.z-u.z)*f
@@ -211,7 +223,10 @@ export function step(g,dt){
     const j=g.jobs.find(j=>j.id===u.task)
     if(!j){u.task=null;continue}
     const k=min(j.parts.length-1,floor(j.done/j.total*j.parts.length)),p=j.parts[k]
-    if(distance(u,p)>3.2&&j.kind!=='wall'&&u.working===j.id)continue
+    if(distance(u,p)>3.2&&j.kind!=='wall'&&u.working===j.id){
+     if(u.rev!==g.rev)go(g,u,p)
+     continue
+    }
     if(u.at!==k||u.working!==j.id){
       u.at=k;u.working=j.id
       if(distance(u,p)>2.6&&go(g,u,p))continue
@@ -233,8 +248,8 @@ export function step(g,dt){
     if(d>(o.kind==='field'?3.3:2.35)){
       const a=u.id*2.39,r=o.kind==='field'?2:1.15
       const approach=route(g,u,plain(o.x+sin(a)*r,o.z+cos(a)*r))
-      const path=approach&&distance(approach.at(-1),o)<(o.kind==='field'?3.3:2.35)?approach:route(g,u,o)
-      if(!path||distance(path.at(-1),o)>3.3)u.job=null
+      const path=approach&&distance(approach.at(-1)||u,o)<(o.kind==='field'?3.3:2.35)?approach:route(g,u,o)
+      if(!path||distance(path.at(-1)||u,o)>3.3)u.job=null
       else u.path=path
       u.timer=0;continue
     }
@@ -262,3 +277,7 @@ export function createClock(g){
   return steps
  }
 }
+
+
+
+

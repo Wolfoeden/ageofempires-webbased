@@ -48,6 +48,7 @@ export function roadDist(x,z){
 export const bridge=(x,z)=>x>16.5&&x<29.5&&abs(z)<1.76
 export const deck=x=>1.35+.68*cos(clamp((x-23)/6.5,-1,1)*PI/2)
 export function ground(g,x,z){
+ if(g.surface)return g.surface(x,z)
  let h=base(x,z)
  if(g.edits.length)for(const e of g.edits){
    if(abs(e.x-x)>5.5||abs(e.z-z)>5.5)continue
@@ -56,7 +57,7 @@ export function ground(g,x,z){
  }
  return h
 }
-export const walkH=(g,x,z)=>bridge(x,z)?deck(x):ground(g,x,z)
+export const walkH=(g,x,z)=>!g.surface&&bridge(x,z)?deck(x):ground(g,x,z)
 export const radius={keep:7,house:2.22,church:2.6,mill:2.14,tower:1.75,field:3.64,well:1.05,wall:1,wood:1,stone:1.4,stall:1.4}
 export function valley(){
  const g={version:1,next:1,time:0,stock:{food:240,wood:320,stone:225},buildings:[],folk:[],edits:[],trees:[],jobs:[],sites:[],rev:0}
@@ -90,3 +91,4 @@ export function valley(){
  }
  return g
 }
+
